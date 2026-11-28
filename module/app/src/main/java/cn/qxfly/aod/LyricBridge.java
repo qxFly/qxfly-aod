@@ -135,6 +135,9 @@ public final class LyricBridge {
     private static volatile int sPollTick;
     /** Last time the coalesced playback sample was pushed to the provider. */
     private static volatile long sLastMediaPushAt;
+    /** Last player package pushed to the provider (for the rear card). */
+    @Nullable
+    private static volatile String sLastMediaPackage;
 
     /**
      * One provider-poll iteration.
@@ -200,6 +203,12 @@ public final class LyricBridge {
                             media.durationMs() > 0, media.durationMs(),
                             mediaPosition >= 0, mediaPosition,
                             media.stateName());
+                    // 包名只在切换时推：背屏进程用它决定自动弹出哪张音乐卡。
+                    String pkg = media.packageName();
+                    if (pkg != null && !pkg.equals(sLastMediaPackage)) {
+                        sLastMediaPackage = pkg;
+                        mReporter.reportPlaybackPackage(pkg);
+                    }
                 }
             }
             source.refresh();

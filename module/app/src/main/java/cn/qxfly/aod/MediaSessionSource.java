@@ -390,4 +390,18 @@ public final class MediaSessionSource {
     public String artist() {
         return mArtist;
     }
+
+    /** 当前挑中的那个会话所属包名；没有会话时为 null。 */
+    @Nullable
+    public String packageName() {
+        MediaController controller = mCurrent;
+        if (controller == null) {
+            return null;
+        }
+        try {
+            return controller.getPackageName();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
 }

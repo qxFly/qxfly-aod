@@ -60,6 +60,9 @@ public final class BackscreenBridge {
     private final ModuleReporter mReporter;
     @NonNull
     private final BackscreenOverlay mOverlay = new BackscreenOverlay();
+    /** 路线 A 的自动弹出 / 自动收回（创建 / 移除系统音乐卡）。 */
+    @NonNull
+    private final BackscreenCardAuto mCardAuto = new BackscreenCardAuto();
     @NonNull
     private final Handler mMain = new Handler(Looper.getMainLooper());
 
@@ -113,6 +116,8 @@ public final class BackscreenBridge {
     public void install() {
         HiddenApi.exempt();
         installCardHooks();
+        // 自动弹出系统音乐卡（背屏进程没有通知使用权，只能自己调管理器）。
+        mCardAuto.install(mXp, mLoader);
         startPolling();
         AodLog.i("backscreen bridge installed");
     }
@@ -211,6 +216,7 @@ public final class BackscreenBridge {
             }
             mSource.refresh();
             BackscreenConfig cfg = mSource.backscreen();
+            mCardAuto.setPackage(mSource.packageName());
             boolean enabled = cfg.enabled && mSource.moduleEnabled();
             mLastEnabled = enabled;
             mNextIdleRefreshAt = SystemClock.elapsedRealtime() + TICK_IDLE_MS;
@@ -241,6 +247,7 @@ public final class BackscreenBridge {
     private void idle() {
         mOverlay.hide();
         restoreCard();
+        mCardAuto.dismiss();
         mDetail = "idle";
     }
 
@@ -251,8 +258,23 @@ public final class BackscreenBridge {
         String sub = translation != null && !translation.isEmpty() ? translation : next;
         if (cfg.mode == BackscreenConfig.MODE_CARD) {
             mOverlay.hide();
+            boolean playing = line != null && !line.isEmpty();
+            if (!playing) {
+                // 停止播放：把宿主值写回，并把我们弹出来的卡片收回，
+                // 背屏回到播放前的页面（用户不用手动关卡片）。
+                applyCard(null, null, null);
+                mCardAuto.dismiss();
+                mDetail = "card: idle";
+                return;
+            }
+            // 播放中：没有卡片就让系统建一张并自动弹出，用户不用手动翻页。
+            mCardAuto.show(mSource.packageName(), mSource.title(), mSource.artist());
             applyCard(line, sub, next);
+            if (mCardAuto.shown()) {
+                mDetail = mDetail + " (auto)";
+            }
         } else {
+            mCardAuto.dismiss();
             restoreCard();
             Context context = currentContext();
             if (context == null) {

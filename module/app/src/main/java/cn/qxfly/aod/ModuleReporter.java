@@ -269,6 +269,24 @@ public final class ModuleReporter {
     }
 
     /**
+     * 播放器包名：背屏进程靠它决定「自动弹出音乐卡」按哪个应用创建。
+     * 只在切换时推送，避免每 5s 一次的无谓 binder 调用。
+     */
+    public void reportPlaybackPackage(@Nullable String pkg) {
+        if (pkg == null || pkg.isEmpty()) {
+            return;
+        }
+        Context context = context();
+        if (context == null) {
+            return;
+        }
+        Bundle b = new Bundle();
+        b.putString(StateKeys.TYPE, StateKeys.TYPE_LYRIC);
+        b.putString(StateKeys.LYRIC_PACKAGE, pkg);
+        push(context, b, "playback package");
+    }
+
+    /**
      * Playback stopped: clears the whole lyric record in the provider (line,
      * translation AND the full LRC) so no ghost lyrics survive a stop for the
      * overlay or the native theme injection to pick up.

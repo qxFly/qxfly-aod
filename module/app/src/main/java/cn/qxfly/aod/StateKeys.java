@@ -152,6 +152,12 @@ public final class StateKeys {
     public static final String LYRIC_ARTIST = "lyricArtist";
     /** Text of the line AFTER the current one, for the "next line" preview. */
     public static final String LYRIC_NEXT = "lyricNext";
+
+    /**
+     * 正在播放的播放器包名（本应用进程从 MediaSession 里挑出来的那个）。
+     * 背屏进程用它来决定「自动弹出背屏音乐卡」要按哪个应用创建。
+     */
+    public static final String LYRIC_PACKAGE = "lyricPackage";
     /** Playback position in ms at the instant {@link #LYRIC_POS_AT} was taken. */
     public static final String LYRIC_POSITION = "lyricPosition";
     /** Track duration in ms (0 / absent = unknown). */

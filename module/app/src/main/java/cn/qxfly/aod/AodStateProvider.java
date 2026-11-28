@@ -161,6 +161,7 @@ public final class AodStateProvider extends ContentProvider {
             copyIfPresent(next, in, StateKeys.LYRIC_TITLE);
             copyIfPresent(next, in, StateKeys.LYRIC_ARTIST);
             copyIfPresent(next, in, StateKeys.LYRIC_NEXT);
+            copyIfPresent(next, in, StateKeys.LYRIC_PACKAGE);
             copyIfPresent(next, in, StateKeys.LYRIC_POSITION);
             copyIfPresent(next, in, StateKeys.LYRIC_POS_AT);
             copyIfPresent(next, in, StateKeys.LYRIC_DURATION);

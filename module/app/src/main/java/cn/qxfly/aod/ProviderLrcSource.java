@@ -47,6 +47,10 @@ public final class ProviderLrcSource {
     @Nullable
     private volatile String mArtist;
 
+    /** 正在播放的播放器包名；背屏「自动弹出音乐卡」用。 */
+    @Nullable
+    private volatile String mPackage;
+
     /** Position sample in ms and the clock it was taken at. */
     private volatile long mPositionMs;
     private volatile long mPositionAt;
@@ -145,6 +149,10 @@ public final class ProviderLrcSource {
             String artist = snap.getString(StateKeys.LYRIC_ARTIST);
             if (artist != null) {
                 mArtist = artist;
+            }
+            String pkg = snap.getString(StateKeys.LYRIC_PACKAGE);
+            if (pkg != null) {
+                mPackage = pkg.isEmpty() ? null : pkg;
             }
             String line = snap.getString(StateKeys.LYRIC_LINE);
             // Empty = playback stopped: clear instead of keeping the stale line.
@@ -327,6 +335,12 @@ public final class ProviderLrcSource {
     /** Master switch as mirrored from the last refresh (default: on). */
     public boolean moduleEnabled() {
         return mModuleEnabled;
+    }
+
+    /** 正在播放的播放器包名（本应用进程从 MediaSession 里挑的）；未知为 null。 */
+    @Nullable
+    public String packageName() {
+        return mPackage;
     }
 
     /** 背屏歌词设置；未写入过时为 {@link BackscreenConfig#defaults()}。 */
