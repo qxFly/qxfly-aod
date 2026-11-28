@@ -35,6 +35,13 @@ public final class AodLyricModule extends XposedModule {
      */
     public static final String TARGET_PACKAGE_SYSTEMUI = "com.android.systemui";
 
+    /**
+     * 妙享背屏（Xiaomi 17 Pro 系列背部小屏）的宿主进程。背屏上的音乐卡是
+     * 同一套 MAML（{@code MusicControlScreenElement}），但运行在独立进程里，
+     * 需要单独注入才能改它的 {@code mTitleVar}。
+     */
+    public static final String TARGET_PACKAGE_SUBSCREEN = "com.xiaomi.subscreencenter";
+
     @Nullable
     private static volatile XposedInterface sXp;
 
@@ -115,7 +122,8 @@ public final class AodLyricModule extends XposedModule {
     public void onPackageLoaded(@NonNull XposedModuleInterface.PackageLoadedParam param) {
         i("onPackageLoaded: pkg=" + param.getPackageName());
         if (!TARGET_PACKAGE_AOD.equals(param.getPackageName())
-                && !TARGET_PACKAGE_SYSTEMUI.equals(param.getPackageName())) {
+                && !TARGET_PACKAGE_SYSTEMUI.equals(param.getPackageName())
+                && !TARGET_PACKAGE_SUBSCREEN.equals(param.getPackageName())) {
             return;
         }
         i("package loaded: " + param.getPackageName()
@@ -125,8 +133,11 @@ public final class AodLyricModule extends XposedModule {
     @Override
     public void onPackageReady(@NonNull XposedModuleInterface.PackageReadyParam param) {
         i("onPackageReady: pkg=" + param.getPackageName()
-                + " (targets=" + TARGET_PACKAGE_AOD + ", " + TARGET_PACKAGE_SYSTEMUI + ")");
-        if (!TARGET_PACKAGE_AOD.equals(param.getPackageName())
+                + " (targets=" + TARGET_PACKAGE_AOD + ", " + TARGET_PACKAGE_SYSTEMUI
+                + ", " + TARGET_PACKAGE_SUBSCREEN + ")");
+        boolean subscreen = TARGET_PACKAGE_SUBSCREEN.equals(param.getPackageName());
+        if (!subscreen
+                && !TARGET_PACKAGE_AOD.equals(param.getPackageName())
                 && !TARGET_PACKAGE_SYSTEMUI.equals(param.getPackageName())) {
             return;
         }
@@ -142,6 +153,23 @@ public final class AodLyricModule extends XposedModule {
 
         ModuleReporter reporter = new ModuleReporter(this);
         installContextCapture(reporter);
+
+        if (subscreen) {
+            // 背屏进程只装背屏桥：AOD 的歌词注入链路在这里没有意义，
+            // 注册两套监听还会产生两份「当前行」互相覆盖。
+            try {
+                BackscreenBridge back = new BackscreenBridge(this, param.getClassLoader());
+                back.install();
+                i("backscreen bridge installed into " + param.getPackageName());
+            } catch (Throwable t) {
+                reporter.reportBackscreen(false,
+                        "install failed: " + t.getClass().getSimpleName()
+                                + ": " + t.getMessage());
+                e("backscreen install failed", t);
+            }
+            return;
+        }
+
         reporter.reportModule(
                 String.valueOf(getApiVersion()),
                 getFrameworkName() + " " + getFrameworkVersion());

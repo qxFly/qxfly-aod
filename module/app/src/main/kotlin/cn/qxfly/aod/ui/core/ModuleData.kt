@@ -42,6 +42,40 @@ data class AnchorComponent(
     val label: String,
 )
 
+/**
+ * 妙享背屏歌词设置 + 背屏进程上报的注入状态。
+ *
+ * 字段与 Java 侧 [cn.qxfly.aod.BackscreenConfig] / [cn.qxfly.aod.StateKeys]
+ * 一一对应；Compose 只读写这里，不直接碰 Provider。
+ */
+data class BackData @JvmOverloads constructor(
+    /** 背屏歌词总开关。 */
+    val enabled: Boolean = false,
+    /** 实现方式：0 = 系统音乐卡，1 = 自绘浮层。 */
+    val mode: Int = 0,
+    /** 浮层垂直位置：0 上 / 1 中 / 2 下。 */
+    val position: Int = 1,
+    /** 浮层字号（sp）。 */
+    val textSize: Float = 20f,
+    /** 浮层里是否显示翻译/下一句。 */
+    val showSub: Boolean = true,
+    /** 背屏进程是否已注入；null = 尚未上报。 */
+    val hooksInstalled: Boolean? = null,
+    /** 注入详情（"card: 12 chars" / "card: no element" 等）。 */
+    val detail: String = "",
+    /** 背屏进程实际运行的构建号。 */
+    val build: String = "",
+    /** 上报进程名。 */
+    val process: String = "",
+    /** 最近一次上报时间。 */
+    val reportedAt: Long = 0L,
+)
+
+/** 保存背屏设置（Java lambda 可直接实现 fun interface）。 */
+fun interface BackSetter {
+    fun set(config: BackData)
+}
+
 /** 保存歌词外观（Java lambda 可直接实现 fun interface）。 */
 fun interface StyleSaver {
     fun save(style: LyricStyle)
@@ -75,10 +109,14 @@ class ModuleData(val settings: AppSettings) {
     private val _components = MutableStateFlow<List<AnchorComponent>>(emptyList())
     val components: StateFlow<List<AnchorComponent>> = _components.asStateFlow()
 
+    private val _back = MutableStateFlow(BackData())
+    val back: StateFlow<BackData> = _back.asStateFlow()
+
     // ---- 由 Java 侧注入的动作（Provider 调用只存在于 Java 侧）----
     var saveStyle: StyleSaver? = null
     var readStyle: StyleReader? = null
     var moduleEnabledSetter: ModuleEnabledSetter? = null
+    var backSetter: BackSetter? = null
 
     /** Java 侧注入：重新读取 Provider 状态（对应主页右上角刷新按钮）。 */
     var refresher: Runnable? = null
@@ -92,6 +130,11 @@ class ModuleData(val settings: AppSettings) {
         _components.value = c
     }
 
+    /** Java 侧调用：发布背屏设置 + 注入状态。 */
+    fun publishBack(c: BackData) {
+        _back.value = c
+    }
+
     // ---- Compose 侧调用的动作 ----
     fun save(style: LyricStyle) {
         saveStyle?.save(style)
@@ -102,6 +145,11 @@ class ModuleData(val settings: AppSettings) {
     /** Compose 侧调用：写总开关到 Provider（缺实现时静默忽略）。 */
     fun setModuleEnabled(enabled: Boolean) {
         moduleEnabledSetter?.set(enabled)
+    }
+
+    /** Compose 侧调用：写背屏歌词设置到 Provider。 */
+    fun setBack(config: BackData) {
+        backSetter?.set(config)
     }
 
     /** Compose 侧调用：重新读取 Provider 状态。 */

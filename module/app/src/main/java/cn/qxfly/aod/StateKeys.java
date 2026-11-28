@@ -53,6 +53,42 @@ public final class StateKeys {
      * FORCE_STOP_PACKAGES).
      */
     public static final String TYPE_RESTART = "restart";
+    /**
+     * UI -> hook: 背屏（妙享背屏）歌词设置。背屏进程
+     * {@code com.xiaomi.subscreencenter} 读取后决定是否接管系统音乐卡
+     * （路线 A）或自绘浮层（路线 B）。
+     */
+    public static final String TYPE_BACK = "back";
+    /** 背屏进程 -> provider：注入状态 / 当前实现方式，供设置页显示。 */
+    public static final String TYPE_BACK_STATUS = "backStatus";
+
+    /** 背屏歌词总开关（"1"/"0"）。 */
+    public static final String BACK_ENABLED = "backEnabled";
+    /** 实现方式：0 = 系统音乐卡（写 MAML 变量），1 = 自绘浮层。 */
+    public static final String BACK_MODE = "backMode";
+    public static final int BACK_MODE_CARD = 0;
+    public static final int BACK_MODE_OVERLAY = 1;
+    /** 浮层垂直位置：0 上 / 1 中 / 2 下。 */
+    public static final String BACK_POSITION = "backPosition";
+    public static final int BACK_POS_TOP = 0;
+    public static final int BACK_POS_CENTER = 1;
+    public static final int BACK_POS_BOTTOM = 2;
+    /** 浮层字号（sp）。 */
+    public static final String BACK_TEXT_SIZE = "backTextSize";
+    /** 是否在浮层里显示翻译/下一句（"1"/"0"）。 */
+    public static final String BACK_SHOW_SUB = "backShowSub";
+
+    /** 背屏进程是否已注入（"1"/"0"）。 */
+    public static final String BACK_HOOKS = "backHooks";
+    public static final String BACK_BUILD = "backBuild";
+    public static final String BACK_PROCESS = "backProcess";
+    public static final String BACK_DETAIL = "backDetail";
+    public static final String BACK_AT = "backAt";
+
+    /** 背屏设置键：provider 按组复制，UI 一次写全。 */
+    public static final String[] BACK_KEYS = {
+            BACK_ENABLED, BACK_MODE, BACK_POSITION, BACK_TEXT_SIZE, BACK_SHOW_SUB,
+    };
     /** Request stamp (ms); the hook acts once per distinct value. */
     public static final String RESTART_AT = "restartAt";
     /** Comma separated package names to restart. */

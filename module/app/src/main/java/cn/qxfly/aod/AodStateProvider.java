@@ -189,6 +189,19 @@ public final class AodStateProvider extends ContentProvider {
             copyIfPresent(next, in, StateKeys.LOG_PROCESS);
             next.putLong(StateKeys.LOG_AT, now);
             durable = false;
+        } else if (StateKeys.TYPE_BACK.equals(type)) {
+            // 背屏歌词设置：UI 一次写全，durable（进程重启后仍生效）。
+            for (String key : StateKeys.BACK_KEYS) {
+                copyIfPresent(next, in, key);
+            }
+        } else if (StateKeys.TYPE_BACK_STATUS.equals(type)) {
+            // 背屏进程的注入状态：只用于设置页显示，不持久化。
+            copyIfPresent(next, in, StateKeys.BACK_HOOKS);
+            copyIfPresent(next, in, StateKeys.BACK_BUILD);
+            copyIfPresent(next, in, StateKeys.BACK_PROCESS);
+            copyIfPresent(next, in, StateKeys.BACK_DETAIL);
+            copyIfPresent(next, in, StateKeys.BACK_AT);
+            durable = false;
         } else if (StateKeys.TYPE_COMPONENTS.equals(type)) {
             copyIfPresent(next, in, StateKeys.COMPONENTS_LIST);
             copyIfPresent(next, in, StateKeys.COMPONENTS_AT);
@@ -212,7 +225,12 @@ public final class AodStateProvider extends ContentProvider {
     private static boolean isRuntimeOnly(@NonNull String key) {
         return StateKeys.RESTART_AT.equals(key)
                 || StateKeys.RESTART_PACKAGES.equals(key)
-                || StateKeys.RESTART_DONE_AT.equals(key);
+                || StateKeys.RESTART_DONE_AT.equals(key)
+                || StateKeys.BACK_HOOKS.equals(key)
+                || StateKeys.BACK_BUILD.equals(key)
+                || StateKeys.BACK_PROCESS.equals(key)
+                || StateKeys.BACK_DETAIL.equals(key)
+                || StateKeys.BACK_AT.equals(key);
     }
 
     /** True for keys from older schemas that nothing reads any more. */    private static boolean isObsolete(@NonNull String key) {

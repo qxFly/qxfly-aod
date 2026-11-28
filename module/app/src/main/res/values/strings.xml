@@ -308,4 +308,26 @@
     <string name="settings_battery">忽略电池优化</string>
     <string name="settings_battery_summary">系统弹窗中允许后，HyperOS 更少冻结本应用</string>
     <string name="settings_battery_unavailable">当前系统不支持该请求</string>
+
+    <!-- 设置：妙享背屏歌词 -->
+    <string name="settings_section_back">妙享背屏歌词</string>
+    <string name="back_enabled">在背屏显示歌词</string>
+    <string name="back_enabled_summary">把当前歌词同步到手机背面的小屏；关闭后完全不改动背屏</string>
+    <string name="back_mode">显示方式</string>
+    <string name="back_mode_card">系统音乐卡</string>
+    <string name="back_mode_card_summary">用歌词替换卡片标题，只显示一行，长句会被截断</string>
+    <string name="back_mode_overlay">自绘浮层</string>
+    <string name="back_mode_overlay_summary">盖在卡片上方，可换行、可调字号和位置</string>
+    <string name="back_position">浮层位置</string>
+    <string name="back_pos_top">顶部</string>
+    <string name="back_pos_center">居中</string>
+    <string name="back_pos_bottom">底部</string>
+    <string name="back_text_size">浮层字号</string>
+    <string name="back_size_sp">%1$d sp</string>
+    <string name="back_show_sub">显示翻译 / 下一句</string>
+    <string name="back_show_sub_summary">有翻译时优先显示翻译，否则显示下一句</string>
+    <string name="back_status_pending">背屏进程尚未上报。请确认 LSPosed 作用域包含 com.xiaomi.subscreencenter，然后重启背屏进程。</string>
+    <string name="back_status_ok">背屏进程已注入（%1$s）</string>
+    <string name="back_status_detail">当前：%1$s</string>
+    <string name="back_status_fail">背屏进程未注入。请在 LSPosed 里确认作用域包含 com.xiaomi.subscreencenter，并重启背屏进程（或重启手机）。</string>
 </resources>

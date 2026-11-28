@@ -13,6 +13,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import cn.qxfly.aod.ui.core.BackData;
 import cn.qxfly.aod.ui.core.CardsData;
 import cn.qxfly.aod.ui.core.ModuleData;
 import cn.qxfly.aod.ui.core.UiHub;
@@ -91,6 +92,25 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         mHub = hub;
         UiHub.INSTANCE.setData(hub);
         hub.setRefresher(this::refreshState);
+
+        // 背屏歌词设置：整组写入，背屏进程每次轮询都会读最新值。
+        hub.setBackSetter(cfg -> {
+            try {
+                Bundle b = new Bundle();
+                b.putString(StateKeys.TYPE, StateKeys.TYPE_BACK);
+                b.putString(StateKeys.BACK_ENABLED, cfg.getEnabled() ? "1" : "0");
+                b.putString(StateKeys.BACK_MODE, String.valueOf(cfg.getMode()));
+                b.putString(StateKeys.BACK_POSITION, String.valueOf(cfg.getPosition()));
+                b.putString(StateKeys.BACK_TEXT_SIZE, String.valueOf(cfg.getTextSize()));
+                b.putString(StateKeys.BACK_SHOW_SUB, cfg.getShowSub() ? "1" : "0");
+                mResolver.call(StateKeys.stateUri(), StateKeys.METHOD_UPDATE, null, b);
+                AodLog.i("backscreen settings saved: enabled=" + cfg.getEnabled()
+                        + " mode=" + cfg.getMode() + " pos=" + cfg.getPosition()
+                        + " size=" + cfg.getTextSize() + " sub=" + cfg.getShowSub());
+            } catch (Throwable t) {
+                AodLog.w("backscreen settings write failed: " + t);
+            }
+        });
 
         if (!mountMiuixUi()) {
             setContentView(fallbackView());
@@ -283,6 +303,57 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                     mSuperLyricDetail));
         }
         publishComponents(snap);
+        publishBack(snap);
+    }
+
+    /**
+     * 背屏设置 + 注入状态：设置项来自 provider 快照，状态来自背屏进程
+     * （{@link StateKeys#TYPE_BACK_STATUS}）。状态缺失时保留上一次的显示，
+     * 避免每次刷新都闪回「未注入」。
+     */
+    private void publishBack(@Nullable Bundle snap) {
+        ModuleData hub = mHub;
+        if (snap == null || hub == null) {
+            return;
+        }
+        try {
+            BackscreenConfig cfg = BackscreenConfig.fromSnapshot(snap);
+            BackData old = hub.getBack().getValue();
+            String hooks = snap.getString(StateKeys.BACK_HOOKS);
+            Boolean installed = hooks == null ? old.getHooksInstalled()
+                    : "1".equals(hooks);
+            String detail = snap.getString(StateKeys.BACK_DETAIL);
+            String build = snap.getString(StateKeys.BACK_BUILD);
+            String process = snap.getString(StateKeys.BACK_PROCESS);
+            long at = parseLong(snap.getString(StateKeys.BACK_AT), 0L);
+            BackData next = new BackData(
+                    cfg.enabled,
+                    cfg.mode,
+                    cfg.position,
+                    cfg.textSizeSp,
+                    cfg.showSub,
+                    installed,
+                    detail == null ? old.getDetail() : detail,
+                    build == null ? old.getBuild() : build,
+                    process == null ? old.getProcess() : process,
+                    at > 0 ? at : old.getReportedAt());
+            if (!next.equals(old)) {
+                hub.publishBack(next);
+            }
+        } catch (Throwable t) {
+            AodLog.w("publishBack failed: " + t);
+        }
+    }
+
+    private static long parseLong(@Nullable String raw, long fallback) {
+        if (raw == null || raw.isEmpty()) {
+            return fallback;
+        }
+        try {
+            return Long.parseLong(raw.trim());
+        } catch (Throwable t) {
+            return fallback;
+        }
     }
 
     /**

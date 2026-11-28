@@ -64,6 +64,21 @@ public final class ProviderLrcSource {
     /** Last diagnostics handshake value seen, so the hook reports only once. */
     private volatile String mDiagRequest;
 
+    /** 背屏歌词设置（默认关闭）；每次 refresh 从同一份快照里解析。 */
+    @NonNull
+    private volatile BackscreenConfig mBackscreen = BackscreenConfig.defaults();
+
+    /**
+     * 是否处理「重启作用域应用」请求。背屏进程不处理：它没有系统 uid，
+     * force-stop 会失败却仍然 ack，反而让真正有权限的 SystemUI 跳过该请求。
+     */
+    private volatile boolean mHandleRestart = true;
+
+    /** 背屏进程在构造后调用：关闭重启请求处理。 */
+    public void setHandleRestart(boolean handle) {
+        mHandleRestart = handle;
+    }
+
     /** A lyric feed older than this is considered dead: no stop event ever
      *  arrives when a player is killed, so this is the only way to clear the
      *  overlay. Generous enough that a slow UI-app refresh never trips it. */
@@ -174,7 +189,22 @@ public final class ProviderLrcSource {
             }
             // Restart requests from the UI ride in the same snapshot; handled
             // here because this is the only place that already fetched it.
-            ScopeRestarter.maybeRestart(context, snap);
+            if (mHandleRestart) {
+                ScopeRestarter.maybeRestart(context, snap);
+            }
+
+            // 背屏设置：整组解析，缺键时保持默认（关闭），旧版本无感。
+            Bundle back = new Bundle();
+            boolean hasBack = false;
+            for (String key : StateKeys.BACK_KEYS) {
+                String v = snap.getString(key);
+                if (v != null) {
+                    back.putString(key, v);
+                    hasBack = true;
+                }
+            }
+            mBackscreen = hasBack ? BackscreenConfig.fromSnapshot(back)
+                    : BackscreenConfig.defaults();
         } catch (Throwable t) {
             AodLog.w("provider refresh failed: " + t.getClass().getSimpleName()
                     + ": " + t.getMessage());
@@ -297,6 +327,12 @@ public final class ProviderLrcSource {
     /** Master switch as mirrored from the last refresh (default: on). */
     public boolean moduleEnabled() {
         return mModuleEnabled;
+    }
+
+    /** 背屏歌词设置；未写入过时为 {@link BackscreenConfig#defaults()}。 */
+    @NonNull
+    public BackscreenConfig backscreen() {
+        return mBackscreen;
     }
 
     /** When the provider last received a lyric feed (0 = never). */

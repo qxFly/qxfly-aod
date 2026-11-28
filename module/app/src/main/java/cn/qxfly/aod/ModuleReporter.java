@@ -319,6 +319,26 @@ public final class ModuleReporter {
         push(context, b, "components");
     }
 
+    /**
+     * 背屏进程 -> app：注入状态与当前实现细节，设置页用来显示「已注入 / 未注入」。
+     * 与 {@link #reportStatus} 分开，避免背屏进程覆盖主进程（SystemUI /
+     * com.miui.aod）的 Hook 状态。
+     */
+    public void reportBackscreen(boolean injected, @Nullable String detail) {
+        Context context = context();
+        if (context == null) {
+            return;
+        }
+        Bundle b = new Bundle();
+        b.putString(StateKeys.TYPE, StateKeys.TYPE_BACK_STATUS);
+        b.putString(StateKeys.BACK_HOOKS, injected ? "1" : "0");
+        b.putString(StateKeys.BACK_BUILD, AodLyricModule.BUILD);
+        b.putString(StateKeys.BACK_PROCESS, processName());
+        b.putString(StateKeys.BACK_DETAIL, detail);
+        b.putString(StateKeys.BACK_AT, String.valueOf(System.currentTimeMillis()));
+        push(context, b, "backscreen");
+    }
+
     private static boolean push(@NonNull Context context, @NonNull Bundle payload,
                                 @NonNull String what) {
         try {

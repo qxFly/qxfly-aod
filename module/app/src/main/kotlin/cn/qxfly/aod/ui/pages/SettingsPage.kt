@@ -25,6 +25,7 @@ import cn.qxfly.aod.R
 import cn.qxfly.aod.ui.base.MiuixPage
 import cn.qxfly.aod.ui.core.LocalAppSettings
 import cn.qxfly.aod.ui.core.LocalNavigator
+import cn.qxfly.aod.ui.core.LocalUiHub
 import cn.qxfly.aod.ui.core.Route
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -168,6 +169,100 @@ fun SettingsPage(bottomPadding: Dp) {
                         settings.update { current -> current.copy(blurEnabled = enabled) }
                     },
                 )
+            }
+        }
+
+        item { SmallTitle(text = stringResource(R.string.settings_section_back)) }
+        item {
+            val data = LocalUiHub.current
+            val back by data.back.collectAsStateWithLifecycle()
+            val modes = listOf(
+                stringResource(R.string.back_mode_card),
+                stringResource(R.string.back_mode_overlay),
+            )
+            val positions = listOf(
+                stringResource(R.string.back_pos_top),
+                stringResource(R.string.back_pos_center),
+                stringResource(R.string.back_pos_bottom),
+            )
+            val sizes = listOf(16f, 20f, 24f, 28f, 32f)
+            val sizeLabels = sizes.map { stringResource(R.string.back_size_sp, it.toInt()) }
+            val sizeIndex = sizes.indexOfFirst { it == back.textSize }
+                .takeIf { it >= 0 }
+                ?: sizes.indices.minByOrNull { kotlin.math.abs(sizes[it] - back.textSize) }
+                ?: 1
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                SwitchPreference(
+                    title = stringResource(R.string.back_enabled),
+                    summary = stringResource(R.string.back_enabled_summary),
+                    checked = back.enabled,
+                    onCheckedChange = { data.setBack(back.copy(enabled = it)) },
+                )
+                if (back.enabled) {
+                    OverlayDropdownPreference(
+                        title = stringResource(R.string.back_mode),
+                        items = modes,
+                        selectedIndex = back.mode.coerceIn(0, modes.lastIndex),
+                        onSelectedIndexChange = { data.setBack(back.copy(mode = it)) },
+                    )
+                    Text(
+                        text = stringResource(
+                            if (back.mode == 1) R.string.back_mode_overlay_summary
+                            else R.string.back_mode_card_summary,
+                        ),
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                    )
+                    if (back.mode == 1) {
+                        OverlayDropdownPreference(
+                            title = stringResource(R.string.back_position),
+                            items = positions,
+                            selectedIndex = back.position.coerceIn(0, positions.lastIndex),
+                            onSelectedIndexChange = { data.setBack(back.copy(position = it)) },
+                        )
+                        OverlayDropdownPreference(
+                            title = stringResource(R.string.back_text_size),
+                            items = sizeLabels,
+                            selectedIndex = sizeIndex,
+                            onSelectedIndexChange = {
+                                data.setBack(back.copy(textSize = sizes[it]))
+                            },
+                        )
+                        SwitchPreference(
+                            title = stringResource(R.string.back_show_sub),
+                            summary = stringResource(R.string.back_show_sub_summary),
+                            checked = back.showSub,
+                            onCheckedChange = { data.setBack(back.copy(showSub = it)) },
+                        )
+                    }
+                    val status = when (back.hooksInstalled) {
+                        null -> stringResource(R.string.back_status_pending)
+                        false -> stringResource(R.string.back_status_fail)
+                        true -> buildString {
+                            append(
+                                stringResource(
+                                    R.string.back_status_ok,
+                                    back.build.ifEmpty { back.process.ifEmpty { "?" } },
+                                ),
+                            )
+                            if (back.detail.isNotEmpty()) {
+                                append('\n')
+                                append(stringResource(R.string.back_status_detail, back.detail))
+                            }
+                        }
+                    }
+                    Text(
+                        text = status,
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
             }
         }
 
