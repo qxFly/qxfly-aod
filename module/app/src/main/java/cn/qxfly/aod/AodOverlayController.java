@@ -1756,27 +1756,21 @@ public final class AodOverlayController {
 
     /** Applies appearance settings to a lyric view. */
     static void applyStyle(@NonNull TextView tv, @NonNull LyricStyle style) {
-        tv.setTextSize(style.textSizeSp);
-        tv.setTextColor(style.textColor);
-        tv.setTypeface(resolveTypeface(tv, style));
+        // 字体 / 字号 / 颜色 / 对齐 / 描边 / 背景统一走 LyricRender，
+        // 背屏浮层用的是同一份渲染逻辑（只是样式值另存一份）。
+        float density = tv.getResources().getDisplayMetrics().density;
+        LyricRender.applyToText(tv, LyricRender.styleOf(style, density));
         // The old text glow was removed (2026-11-18): on the black AOD panel
         // it never produced a visible effect, so the UI option confused more
         // than it helped. Clear any layer a stale style may have applied.
         tv.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT);
-        tv.setGravity(switch (style.align) {
-            case 1 -> Gravity.CENTER_VERTICAL | Gravity.START;
-            case 2 -> Gravity.CENTER_VERTICAL | Gravity.END;
-            default -> Gravity.CENTER_HORIZONTAL;
-        });
-        if (tv instanceof LyricTextView) {
-            // 描边宽度按 dp 存，这里换算成 px：密度 3 的机器上 4dp = 12px，
-            // 而原来直接当 px 用，最大只有 6px（≈2dp），看起来像根细线。
-            float strokePx = style.resolvedStrokeDp()
-                    * tv.getResources().getDisplayMetrics().density;
-            ((LyricTextView) tv).setStroke(strokePx, style.strokeColor);
-            ((LyricTextView) tv).setLyricBackground(
-                    style.bgEnabled, style.bgColor, style.bgAlpha,
-                    style.resolvedBgRadiusDp());
+        if (tv instanceof LyricTextView && style.isCustomFont()) {
+            // 自定义字体要经过 provider 加载，LyricRender 只能解析系统字体族，
+            // 这里补一次覆盖。
+            Typeface custom = CustomFontLoader.load(tv.getContext());
+            if (custom != null) {
+                tv.setTypeface(style.styled(custom));
+            }
         }
         tv.setTranslationY(0f);
     }

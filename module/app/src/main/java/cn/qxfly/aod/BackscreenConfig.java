@@ -52,18 +52,36 @@ public final class BackscreenConfig {
     /** 沉浸歌词：整屏铺底、只留歌词。 */
     public final boolean immersive;
 
+    // ---- 文字样式（与息屏歌词共用一套渲染代码，但值各存一份）----
+    /** 字体族名（null = 系统默认，"custom" = 导入的自定义字体）。 */
+    @Nullable
+    public final String typefaceName;
+    /** 字重：0 粗 / 1 正常 / 2 细。 */
+    public final int weight;
+    /** 是否斜体。 */
+    public final boolean italic;
+    /** 描边宽度（dp，0 = 无）。 */
+    public final float strokeWidth;
+    /** 描边颜色（ARGB）。 */
+    public final int strokeColor;
+    /** 是否铺满整个背屏（忽略内容区限制；沉浸模式下恒为 true）。 */
+    public final boolean fullScreen;
+
     public BackscreenConfig(boolean enabled, int mode, int position,
                             float textSizeSp, boolean showSub) {
         this(enabled, mode, position, textSizeSp, showSub,
                 COLOR_TEXT_DEFAULT, true, COLOR_BG_DEFAULT, ALPHA_DEFAULT,
-                RADIUS_DEFAULT, false);
+                RADIUS_DEFAULT, false,
+                null, 0, false, 0f, 0xFF000000, false);
     }
 
     public BackscreenConfig(boolean enabled, int mode, int position,
                             float textSizeSp, boolean showSub,
                             int textColor, boolean bgEnabled, int bgColor,
                             int bgAlphaPercent, float bgRadiusDp,
-                            boolean immersive) {
+                            boolean immersive,
+                            @Nullable String typefaceName, int weight, boolean italic,
+                            float strokeWidth, int strokeColor, boolean fullScreen) {
         this.enabled = enabled;
         this.mode = mode == MODE_OVERLAY ? MODE_OVERLAY : MODE_CARD;
         this.position = position < 0 || position > 2
@@ -76,6 +94,13 @@ public final class BackscreenConfig {
         this.bgAlphaPercent = Math.max(0, Math.min(100, bgAlphaPercent));
         this.bgRadiusDp = Math.max(0f, Math.min(RADIUS_MAX, bgRadiusDp));
         this.immersive = immersive;
+        this.typefaceName = typefaceName == null || typefaceName.isEmpty()
+                ? null : typefaceName;
+        this.weight = weight < 0 || weight > 2 ? 1 : weight;
+        this.italic = italic;
+        this.strokeWidth = LyricStyle.clampStrokeDp(strokeWidth);
+        this.strokeColor = strokeColor;
+        this.fullScreen = fullScreen || immersive;
     }
 
     /** 底衬实际透明度（0–1）。 */
@@ -114,8 +139,16 @@ public final class BackscreenConfig {
         float radius = parseFloat(snap.getString(StateKeys.BACK_BG_RADIUS),
                 RADIUS_DEFAULT);
         boolean immersive = isTrue(snap.getString(StateKeys.BACK_IMMERSIVE));
+        String typeface = snap.getString(StateKeys.BACK_TYPEFACE);
+        int weight = parseInt(snap.getString(StateKeys.BACK_WEIGHT), 1);
+        boolean italic = isTrue(snap.getString(StateKeys.BACK_ITALIC));
+        float strokeWidth = parseFloat(snap.getString(StateKeys.BACK_STROKE_WIDTH), 0f);
+        int strokeColor = parseColor(snap.getString(StateKeys.BACK_STROKE_COLOR),
+                0xFF000000);
+        boolean fullScreen = isTrue(snap.getString(StateKeys.BACK_FULLSCREEN));
         return new BackscreenConfig(enabled, mode, position, size, sub,
-                textColor, bgEnabled, bgColor, alpha, radius, immersive);
+                textColor, bgEnabled, bgColor, alpha, radius, immersive,
+                typeface, weight, italic, strokeWidth, strokeColor, fullScreen);
     }
 
     static boolean isTrue(@Nullable String raw) {

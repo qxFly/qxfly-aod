@@ -55,6 +55,7 @@ fun BackscreenPage(bottomPadding: Dp) {
     val back by data.back.collectAsStateWithLifecycle()
     var showTextColor by remember { mutableStateOf(false) }
     var showBgColor by remember { mutableStateOf(false) }
+    var showStrokeColor by remember { mutableStateOf(false) }
 
     MiuixPage(
         title = stringResource(R.string.backscreen_page_title),
@@ -163,6 +164,12 @@ fun BackscreenPage(bottomPadding: Dp) {
                         color = back.textColor,
                         onClick = { showTextColor = true },
                     )
+                    // 与息屏歌词同一套颜色预设
+                    ColorSwatches(
+                        selected = back.textColor,
+                        onPick = { data.setBack(back.copy(textColor = it)) },
+                        onCustom = { showTextColor = true },
+                    )
                 }
             }
             // ── 背景底衬 ────────────────────────────────────
@@ -184,6 +191,11 @@ fun BackscreenPage(bottomPadding: Dp) {
                             color = back.bgColor,
                             onClick = { showBgColor = true },
                         )
+                        ColorSwatches(
+                            selected = back.bgColor,
+                            onPick = { data.setBack(back.copy(bgColor = it)) },
+                            onCustom = { showBgColor = true },
+                        )
                         BackSlider(
                             label = stringResource(R.string.back_bg_alpha),
                             value = back.bgAlpha.toFloat(),
@@ -200,10 +212,59 @@ fun BackscreenPage(bottomPadding: Dp) {
                         )
                     }
                     SwitchPreference(
+                        title = stringResource(R.string.back_fullscreen),
+                        summary = stringResource(R.string.back_fullscreen_summary),
+                        checked = back.fullScreen,
+                        onCheckedChange = { data.setBack(back.copy(fullScreen = it)) },
+                    )
+                    SwitchPreference(
                         title = stringResource(R.string.back_immersive),
                         summary = stringResource(R.string.back_immersive_summary),
                         checked = back.immersive,
                         onCheckedChange = { data.setBack(back.copy(immersive = it)) },
+                    )
+                }
+            }
+            // ── 字体 / 描边（与息屏歌词同一套渲染代码，各存一份设置）──
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                    BackLabel(stringResource(R.string.back_typeface))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        StyleFonts.forEach { (labelRes, value) ->
+                            SelectableChip(
+                                label = stringResource(labelRes),
+                                selected = back.typefaceName == value,
+                                modifier = Modifier.weight(1f),
+                                onClick = { data.setBack(back.copy(typefaceName = value)) },
+                            )
+                        }
+                        SelectableChip(
+                            label = stringResource(R.string.font_custom),
+                            selected = back.typefaceName == "custom",
+                            modifier = Modifier.weight(1f),
+                            onClick = { data.setBack(back.copy(typefaceName = "custom")) },
+                        )
+                    }
+                    BackSlider(
+                        label = stringResource(R.string.back_stroke_width),
+                        value = back.strokeWidth,
+                        range = 0f..4f,
+                        suffix = "dp",
+                        onChange = { data.setBack(back.copy(strokeWidth = it)) },
+                    )
+                    ColorRow(
+                        title = stringResource(R.string.back_stroke_color),
+                        color = back.strokeColor,
+                        onClick = { showStrokeColor = true },
                     )
                 }
             }
@@ -262,6 +323,27 @@ fun BackscreenPage(bottomPadding: Dp) {
             },
         )
     }
+    if (showStrokeColor) {
+        ColorPickerDialog(
+            initial = back.strokeColor,
+            onDismiss = { showStrokeColor = false },
+            onConfirm = {
+                showStrokeColor = false
+                data.setBack(back.copy(strokeColor = it))
+            },
+        )
+    }
+}
+
+/** 「标签」小标题：页面内分组的轻量标题。 */
+@Composable
+private fun BackLabel(text: String) {
+    Text(
+        text = text,
+        fontSize = 13.sp,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        modifier = Modifier.padding(start = 16.dp, top = 12.dp),
+    )
 }
 
 /** 简化的滑条行：标签 + 当前值，下面一条滑条（背屏页控件少，不需要输入框）。 */

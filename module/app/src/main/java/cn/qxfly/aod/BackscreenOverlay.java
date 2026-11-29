@@ -1,21 +1,16 @@
 package cn.qxfly.aod;
 
 import android.content.Context;
-import android.graphics.Canvas;
-import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Point;
-import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.hardware.display.DisplayManager;
 import android.os.SystemClock;
-import android.text.Layout;
-import android.text.StaticLayout;
-import android.text.TextPaint;
 import android.view.Display;
 import android.view.Gravity;
-import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -23,40 +18,30 @@ import androidx.annotation.Nullable;
 /**
  * 路线 B：背屏自绘歌词浮层。
  *
- * <p>在副屏（妙享背屏，display 1）上放一个**全屏透明**窗口，只画歌词本身，
- * 底下的系统音乐卡 / 时钟照常显示。
+ * <p>在副屏（妙享背屏，display 1）上放一个透明窗口，文字交给
+ * {@link LyricTextView} 绘制——与息屏歌词**同一套渲染代码**
+ * （{@link LyricRender}），所以字体、颜色、描边、背景底衬、方向都与息屏一致，
+ * 息屏那边改了这边自动跟上；设置值则各存一份（{@link BackscreenConfig}）。
  *
- * <p><b>为什么不用 {@code Presentation}</b>：它的窗口类型是
- * {@code TYPE_PRESENTATION}（2037），HyperOS 4 的 WMS 会直接拒绝——
- * {@code Attempted to add presentation window to a non-suitable display}，
- * 客户端表现为 {@code InvalidDisplayException}（2026-11-28 实测，背屏进程
- * uid 10213）。虽然背屏 DisplayInfo 明明带 {@code FLAG_TRUSTED |
- * FLAG_PRESENTATION}，HyperOS 仍然把这条路封了。
+ * <p><b>内容区限制</b>：正常窗口只能覆盖应用内容区（本机实测
+ * {@code frame=[296,0][976,596]}，摄像头占位那 296px 在窗口之外，画不到）。
+ * 打开 {@link BackscreenConfig#fullScreen}（或沉浸模式）时，窗口横向扩展到
+ * {@code -contentLeft} 起、宽度取整个背屏，这样黑色底衬与文字都能覆盖到
+ * 摄像头区域；歌词仍然按可见内容区居中，避免被摄像头挡住。
  *
- * <p><b>改用什么</b>：背屏进程 {@code com.xiaomi.subscreencenter} 被授予了
- * {@code INTERNAL_SYSTEM_WINDOW}（{@code dumpsys package} 实测
- * {@code granted=true}），因此可以直接用「内部系统窗口」类型：
+ * <p><b>为什么不用 {@code Presentation}</b>：它的窗口类型
+ * {@code TYPE_PRESENTATION}（2037）被 HyperOS 4 的 WMS 直接拒绝
+ * （{@code Attempted to add presentation window to a non-suitable display}）。
+ * 背屏进程持有 {@code INTERNAL_SYSTEM_WINDOW}，所以按
+ * {@code TYPE_DISPLAY_OVERLAY}(2026) → {@code TYPE_SYSTEM_OVERLAY}(2006) →
+ * {@code TYPE_SYSTEM_ALERT}(2003) → {@code TYPE_APPLICATION_OVERLAY}(2038)
+ * 依次尝试。
  *
- * <ul>
- *   <li>{@code TYPE_DISPLAY_OVERLAY}（2026）：语义上就是「叠在某个显示上的
- *       浮层」，层级高于应用窗口，首选；</li>
- *   <li>{@code TYPE_SYSTEM_OVERLAY} / {@code TYPE_SYSTEM_ALERT}：老类型，
- *       同样只需要 INTERNAL_SYSTEM_WINDOW，作为备选；</li>
- *   <li>{@code TYPE_APPLICATION_OVERLAY}：需要 SYSTEM_ALERT_WINDOW，
- *       背屏进程没有，放最后碰运气。</li>
- * </ul>
- *
- * <p>窗口通过 {@code context.createDisplayContext(display)} 拿到的
- * {@link WindowManager} 添加，才会落在 display 1 上（用应用自己的
- * WindowManager 会跑到主屏）。所有方法都必须在主线程调用（由
- * {@link BackscreenBridge} 负责 post）。
+ * <p>所有方法都必须在主线程调用（由 {@link BackscreenBridge} 负责 post）。
  */
 final class BackscreenOverlay {
 
-    /**
-     * {@code WindowManager.LayoutParams.TYPE_DISPLAY_OVERLAY} 是 @hide 常量，
-     * 公开 SDK 里没有，只能写字面量 2026（FIRST_SYSTEM_WINDOW + 26）。
-     */
+    /** {@code TYPE_DISPLAY_OVERLAY} 是 @hide 常量，公开 SDK 里没有，写成字面量。 */
     private static final int TYPE_DISPLAY_OVERLAY = 2026;
 
     /** 候选窗口类型，按优先级依次尝试，第一个成功的会被记住。 */
@@ -70,9 +55,21 @@ final class BackscreenOverlay {
     @Nullable
     private WindowManager mWm;
     @Nullable
-    private LyricView mView;
+    private FrameLayout mRoot;
+    @Nullable
+    private LyricTextView mLyric;
+    @Nullable
+    private android.widget.TextView mSub;
     private int mType;
     private long mLastFailureAt;
+    /** 窗口当前是否按整屏宽度铺（用于判断要不要重建窗口）。 */
+    private boolean mFullScreen;
+    /** 窗口是否按沉浸模式建（黑底不透明）。 */
+    private boolean mImmersive;
+    /** 背屏可见内容区左侧被摄像头占掉的宽度（px）。 */
+    private int mContentLeft;
+    private int mScreenWidth;
+    private int mScreenHeight;
 
     /** 显示或更新浮层；line 为空时自动隐藏。 */
     void update(@NonNull Context context, @NonNull BackscreenConfig cfg,
@@ -81,33 +78,38 @@ final class BackscreenOverlay {
             hide();
             return;
         }
-        // 副屏被移除 / 窗口被系统回收后 isAttachedToWindow 会变 false，
-        // 这里重建，否则会一直往一个死 View 上写字。
-        if (mView != null && !mView.isAttachedToWindow()) {
+        // 副屏被移除 / 窗口被系统回收后 isAttachedToWindow 会变 false。
+        if (mRoot != null && !mRoot.isAttachedToWindow()) {
             AodLog.w("backscreen overlay lost its window, recreating");
             hide();
         }
-        if (mView == null) {
-            if (!show(context)) {
+        boolean wantFull = cfg.fullScreen;
+        if (mRoot != null && (wantFull != mFullScreen || cfg.immersive != mImmersive)) {
+            // 内容区限制 / 沉浸开关刚变化：窗口格式与宽度必须重建。
+            hide();
+        }
+        if (mRoot == null) {
+            if (!show(context, cfg)) {
                 return;
             }
         }
-        LyricView view = mView;
-        if (view != null) {
-            view.setContent(line, sub, cfg);
-        }
+        applyContent(cfg, line, sub);
     }
 
     void hide() {
         WindowManager wm = mWm;
-        View view = mView;
+        FrameLayout root = mRoot;
         int type = mType;
         mWm = null;
-        mView = null;
+        mRoot = null;
+        mLyric = null;
+        mSub = null;
         mType = 0;
-        if (wm != null && view != null) {
+        mFullScreen = false;
+        mImmersive = false;
+        if (wm != null && root != null) {
             try {
-                wm.removeViewImmediate(view);
+                wm.removeViewImmediate(root);
                 AodLog.i("backscreen overlay removed (type=" + type + ")");
             } catch (Throwable t) {
                 // 副屏已被移除 / 窗口已不在：忽略。
@@ -116,7 +118,7 @@ final class BackscreenOverlay {
         }
     }
 
-    private boolean show(@NonNull Context context) {
+    private boolean show(@NonNull Context context, @NonNull BackscreenConfig cfg) {
         long now = SystemClock.elapsedRealtime();
         // 失败后 5s 内不重试：副屏未就绪时避免每 600ms 刷一条异常日志。
         if (now - mLastFailureAt < 5000L) {
@@ -142,16 +144,42 @@ final class BackscreenOverlay {
                     + display.getDisplayId());
             return false;
         }
+        Point size = new Point();
+        try {
+            display.getRealSize(size);
+        } catch (Throwable t) {
+            display.getSize(size);
+        }
+        mScreenWidth = size.x;
+        mScreenHeight = size.y;
+        // 可见内容区：应用窗口的可用宽度（摄像头占位之外的区域）。
+        int contentWidth = mScreenWidth;
+        try {
+            android.graphics.Point app = new android.graphics.Point();
+            display.getSize(app);
+            if (app.x > 0 && app.x < mScreenWidth) {
+                contentWidth = app.x;
+            }
+        } catch (Throwable ignored) {
+            // 保持整屏宽度。
+        }
+        mContentLeft = Math.max(0, mScreenWidth - contentWidth);
+        mFullScreen = cfg.fullScreen;
+        // 沉浸模式的黑底加在容器上（窗口 format 设成 OPAQUE，黑色会铺满整个窗口）。
+        mImmersive = cfg.immersive;
+
         for (int type : TYPES) {
-            LyricView view = new LyricView(displayContext);
+            FrameLayout root = buildRoot(displayContext, cfg);
+            root.setBackgroundColor(cfg.immersive ? 0xFF000000 : 0x00000000);
             try {
-                wm.addView(view, params(type));
+                wm.addView(root, params(type, cfg));
                 mWm = wm;
-                mView = view;
+                mRoot = root;
                 mType = type;
-                AodLog.i("backscreen overlay shown on display "
-                        + display.getDisplayId() + " (" + display.getName()
-                        + ") type=" + type);
+                AodLog.i("backscreen overlay shown on display " + display.getDisplayId()
+                        + " (" + display.getName() + ") type=" + type
+                        + " full=" + cfg.fullScreen + " screen=" + mScreenWidth + "x"
+                        + mScreenHeight + " contentLeft=" + mContentLeft);
                 return true;
             } catch (Throwable t) {
                 AodLog.w("backscreen overlay type=" + type + " failed: "
@@ -162,8 +190,86 @@ final class BackscreenOverlay {
         return false;
     }
 
+    /** 容器：主歌词（LyricTextView，与息屏同一套渲染）+ 可选的翻译/下一句。 */
     @NonNull
-    private static WindowManager.LayoutParams params(int type) {
+    private FrameLayout buildRoot(@NonNull Context context, @NonNull BackscreenConfig cfg) {
+        FrameLayout root = new FrameLayout(context);
+        LyricTextView lyric = new LyricTextView(context);
+        lyric.setIncludeFontPadding(false);
+        lyric.setLineSpacing(0f, 1.08f);
+        lyric.setSingleLine(false);
+        root.addView(lyric, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER_VERTICAL));
+
+        android.widget.TextView sub = new android.widget.TextView(context);
+        sub.setIncludeFontPadding(false);
+        root.addView(sub, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM));
+        mSub = sub;
+        mLyric = lyric;
+        return root;
+    }
+
+    /** 把当前歌词与样式画到已有窗口上。 */
+    private void applyContent(@NonNull BackscreenConfig cfg,
+                              @NonNull String line, @Nullable String sub) {
+        LyricTextView lyric = mLyric;
+        FrameLayout root = mRoot;
+        if (lyric == null || root == null) {
+            return;
+        }
+        float density = lyric.getResources().getDisplayMetrics().density;
+        LyricRender.TextStyle style = LyricRender.styleOf(cfg, density);
+        style.align = 0;
+        LyricRender.applyToText(lyric, style);
+
+        boolean withSub = cfg.showSub && sub != null && !sub.isEmpty();
+        lyric.setText(line);
+        lyric.setShadowLayer(0f, 0f, 0f, 0x00000000);
+
+        // 布局：沉浸模式下整屏铺底（黑），普通模式按设置画底衬。
+        int visibleLeft = mFullScreen ? 0 : mContentLeft;
+        int lyricLeft = mContentLeft + Math.round(visibleLeft == 0 ? 0 : 0);
+        // 文字始终在可见内容区内（整屏铺底时不压到摄像头下方）。
+        int pad = Math.round(Math.max(12f, cfg.textSizeSp * density * 0.6f));
+        lyric.setPadding(mContentLeft + pad, pad, pad, withSub
+                ? Math.round(cfg.textSizeSp * density * 2.2f) : pad);
+
+        android.widget.TextView subView = mSub;
+        if (subView != null) {
+            subView.setVisibility(withSub ? android.view.View.VISIBLE : android.view.View.GONE);
+            if (withSub) {
+                subView.setText(sub);
+                subView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,
+                        Math.max(10f, cfg.textSizeSp * 0.62f));
+                subView.setTextColor((cfg.textColor & 0x00FFFFFF) | 0xCC000000);
+                subView.setTypeface(style.typeface);
+                subView.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+                subView.setPadding(mContentLeft + pad, 0, pad, pad);
+            }
+        }
+        // 位置：沉浸模式居中占满；否则按上/中/下调整卡片容器的重力。
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) lyric.getLayoutParams();
+        lp.gravity = switch (cfg.position) {
+            case StateKeys.BACK_POS_TOP -> Gravity.TOP;
+            case StateKeys.BACK_POS_BOTTOM -> Gravity.BOTTOM;
+            default -> Gravity.CENTER_VERTICAL;
+        };
+        if (lp.gravity == Gravity.BOTTOM && withSub && subView != null) {
+            // 副行占住底部，主行往上让一点。
+            lp.bottomMargin = Math.round(cfg.textSizeSp * density * 1.8f);
+        } else {
+            lp.bottomMargin = 0;
+        }
+        lyric.setLayoutParams(lp);
+    }
+
+    @NonNull
+    private WindowManager.LayoutParams params(int type, @NonNull BackscreenConfig cfg) {
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -177,6 +283,17 @@ final class BackscreenOverlay {
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
         lp.setTitle("qxfly-backscreen-lyric");
+        if (cfg.fullScreen) {
+            // 解除内容区限制：窗口向左伸出摄像头宽度，覆盖整个背屏。
+            lp.x = -mContentLeft;
+            lp.width = mScreenWidth;
+        }
+        if (cfg.immersive) {
+            // 沉浸：整屏黑底。窗口格式设成 OPAQUE，容器背景纯黑——
+            // 黑色要盖住窗口允许范围内的每个像素。
+            lp.format = PixelFormat.OPAQUE;
+            lp.alpha = 1f;
+        }
         return lp;
     }
 
@@ -211,140 +328,5 @@ final class BackscreenOverlay {
             }
         }
         return fallback;
-    }
-
-    /** 只画歌词的透明 View：主行 + 翻译/下一句，带轻量圆角底衬。 */
-    private static final class LyricView extends View {
-
-        private final TextPaint mMainPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        private final TextPaint mSubPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint mScrimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF mScrimRect = new RectF();
-
-        private String mLine = "";
-        private String mSub = "";
-        private float mSizeSp = BackscreenConfig.SIZE_DEFAULT;
-        private int mPosition = StateKeys.BACK_POS_CENTER;
-        private boolean mShowSub = true;
-        private int mTextColor = BackscreenConfig.COLOR_TEXT_DEFAULT;
-        private boolean mBgEnabled = true;
-        private int mBgColor = BackscreenConfig.COLOR_BG_DEFAULT;
-        private int mBgAlphaPercent = BackscreenConfig.ALPHA_DEFAULT;
-        private float mBgRadiusDp = BackscreenConfig.RADIUS_DEFAULT;
-        private boolean mImmersive;
-
-        LyricView(@NonNull Context context) {
-            super(context);
-            mMainPaint.setColor(0xFFFFFFFF);
-            mMainPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-            mMainPaint.setShadowLayer(7f, 0f, 2f, 0xB3000000);
-            mSubPaint.setColor(0xCCFFFFFF);
-            mSubPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-            mSubPaint.setShadowLayer(5f, 0f, 1f, 0xB3000000);
-            mScrimPaint.setColor(0x52000000);
-        }
-
-        void setContent(@NonNull String line, @Nullable String sub,
-                        @NonNull BackscreenConfig cfg) {
-            String nextSub = sub == null ? "" : sub;
-            boolean changed = !line.equals(mLine)
-                    || !nextSub.equals(mSub)
-                    || mSizeSp != cfg.textSizeSp
-                    || mPosition != cfg.position
-                    || mShowSub != cfg.showSub
-                    || mTextColor != cfg.textColor
-                    || mBgEnabled != cfg.bgEnabled
-                    || mBgColor != cfg.bgColor
-                    || mBgAlphaPercent != cfg.bgAlphaPercent
-                    || mBgRadiusDp != cfg.bgRadiusDp
-                    || mImmersive != cfg.immersive;
-            mLine = line;
-            mSub = nextSub;
-            mSizeSp = cfg.textSizeSp;
-            mPosition = cfg.position;
-            mShowSub = cfg.showSub;
-            mTextColor = cfg.textColor;
-            mBgEnabled = cfg.bgEnabled;
-            mBgColor = cfg.bgColor;
-            mBgAlphaPercent = cfg.bgAlphaPercent;
-            mBgRadiusDp = cfg.bgRadiusDp;
-            mImmersive = cfg.immersive;
-            if (changed) {
-                invalidate();
-            }
-        }
-
-        /** 按当前不透明度把 ARGB 颜色压成实际绘制色。 */
-        private int withAlpha(int color, int percent) {
-            int alpha = Math.round(255f * Math.max(0, Math.min(100, percent)) / 100f);
-            return (color & 0x00FFFFFF) | (alpha << 24);
-        }
-
-        @Override
-        protected void onDraw(@NonNull Canvas canvas) {
-            super.onDraw(canvas);
-            if (mLine.isEmpty() || getWidth() <= 0 || getHeight() <= 0) {
-                return;
-            }
-            // 文字颜色：主行用设置色，副行按 80% 不透明度。
-            mMainPaint.setColor(mTextColor | 0xFF000000);
-            mSubPaint.setColor(withAlpha(mTextColor, 80));
-            mScrimPaint.setColor(withAlpha(mBgColor, mBgAlphaPercent));
-
-            float scaled = getResources().getDisplayMetrics().scaledDensity;
-            float mainPx = mSizeSp * scaled;
-            float subPx = mainPx * 0.62f;
-            int textWidth = Math.max(1, Math.round(getWidth() * 0.92f));
-
-            Layout main = buildLayout(mLine, mMainPaint, mainPx, textWidth);
-            boolean withSub = mShowSub && !mSub.isEmpty();
-            Layout sub = withSub ? buildLayout(mSub, mSubPaint, subPx, textWidth) : null;
-
-            float gap = mainPx * 0.30f;
-            float blockHeight = main.getHeight()
-                    + (sub == null ? 0f : gap + sub.getHeight());
-            float margin = getHeight() * 0.08f;
-            float top;
-            if (mPosition == StateKeys.BACK_POS_TOP) {
-                top = margin;
-            } else if (mPosition == StateKeys.BACK_POS_BOTTOM) {
-                top = getHeight() - margin - blockHeight;
-            } else {
-                top = (getHeight() - blockHeight) / 2f;
-            }
-            float left = (getWidth() - textWidth) / 2f;
-            float pad = mainPx * 0.42f;
-
-            if (mImmersive) {
-                // 沉浸：整屏铺底，只留歌词（卡片/壁纸全部被盖住）。
-                canvas.drawRect(0f, 0f, getWidth(), getHeight(), mScrimPaint);
-            } else if (mBgEnabled) {
-                float radius = mBgRadiusDp
-                        * getResources().getDisplayMetrics().density;
-                mScrimRect.set(left - pad, top - pad,
-                        left + textWidth + pad, top + blockHeight + pad);
-                canvas.drawRoundRect(mScrimRect, radius, radius, mScrimPaint);
-            }
-
-            canvas.save();
-            canvas.translate(left, top);
-            main.draw(canvas);
-            if (sub != null) {
-                canvas.translate(0f, main.getHeight() + gap);
-                sub.draw(canvas);
-            }
-            canvas.restore();
-        }
-
-        @NonNull
-        private static Layout buildLayout(@NonNull String text, @NonNull TextPaint paint,
-                                          float sizePx, int width) {
-            paint.setTextSize(sizePx);
-            return StaticLayout.Builder.obtain(text, 0, text.length(), paint, width)
-                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                    .setIncludePad(false)
-                    .setLineSpacing(0f, 1.08f)
-                    .build();
-        }
     }
 }

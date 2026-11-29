@@ -338,6 +338,29 @@ public final class ModuleReporter {
     }
 
     /**
+     * 任何注入进程 -> provider：直接透传一份 TYPE_LYRIC 记录。
+     *
+     * <p>{@link #reportPlaybackPackage} 只在 App 进程（SystemUI）里调用，而 AOD
+     * 宿主那里的 MediaSession 环境与本进程不一定一致；背屏进程自己也拿得到
+     * MediaSessionManager，所以它把「正在播放的包名」直接从本进程推上去，
+     * 不依赖 App 进程那条链路。
+     */
+    public void reportPlayerPackage(@Nullable String pkg) {
+        if (pkg == null || pkg.isEmpty()) {
+            return;
+        }
+        Context context = context();
+        if (context == null) {
+            AodLog.w("report player package dropped: no host context");
+            return;
+        }
+        Bundle b = new Bundle();
+        b.putString(StateKeys.TYPE, StateKeys.TYPE_LYRIC);
+        b.putString(StateKeys.LYRIC_PACKAGE, pkg);
+        push(context, b, "player package");
+    }
+
+    /**
      * 背屏进程 -> app：注入状态与当前实现细节，设置页用来显示「已注入 / 未注入」。
      * 与 {@link #reportStatus} 分开，避免背屏进程覆盖主进程（SystemUI /
      * com.miui.aod）的 Hook 状态。

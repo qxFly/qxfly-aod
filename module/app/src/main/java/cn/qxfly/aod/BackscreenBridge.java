@@ -143,6 +143,44 @@ public final class BackscreenBridge {
         AodLog.i("backscreen bridge installed");
     }
 
+    /**
+     * 播放器探测：优先用背屏进程自己的 MediaSession（可靠），
+     * provider 里的 {@code lyricPackage} 只作为补充。
+     */
+    @Nullable
+    private volatile BackscreenPlayerProbe mProbe;
+
+    private void ensureProbe() {
+        if (mProbe != null) {
+            return;
+        }
+        Context context = currentContext();
+        if (context == null) {
+            return;
+        }
+        try {
+            mProbe = new BackscreenPlayerProbe(context, mReporter);
+            AodLog.i("backscreen player probe ready");
+        } catch (Throwable t) {
+            AodLog.w("backscreen player probe failed: " + t);
+        }
+    }
+
+    /** 当前正在播放的包名：本进程探测优先，其次 provider。 */
+    @Nullable
+    private String playerPackage() {
+        ensureProbe();
+        BackscreenPlayerProbe probe = mProbe;
+        if (probe != null) {
+            probe.refresh();
+            String pkg = probe.packageName();
+            if (pkg != null && !pkg.isEmpty()) {
+                return pkg;
+            }
+        }
+        return mSource.packageName();
+    }
+
     // ── route A hooks ────────────────────────────────────────────────
 
     private void installCardHooks() {
@@ -332,7 +370,7 @@ public final class BackscreenBridge {
             }
             mSource.refresh();
             BackscreenConfig cfg = mSource.backscreen();
-            mCardAuto.setPackage(mSource.packageName());
+            mCardAuto.setPackage(playerPackage());
             boolean enabled = cfg.enabled && mSource.moduleEnabled();
             mLastEnabled = enabled;
             mNextIdleRefreshAt = SystemClock.elapsedRealtime() + TICK_IDLE_MS;
@@ -371,7 +409,10 @@ public final class BackscreenBridge {
     private void idle() {
         mOverlay.hide();
         restoreCard();
-        mCardAuto.dismiss(true);
+        if (mCardAuto.shown()) {
+            // 只收我们建出来的卡片；系统里本来没有卡片时不要空转 h()。
+            mCardAuto.dismiss(true);
+        }
         mLastPlaying = false;
         mDetail = "idle";
     }
@@ -383,16 +424,22 @@ public final class BackscreenBridge {
         String sub = translation != null && !translation.isEmpty() ? translation : next;
         boolean playing = line != null && !line.isEmpty();
 
-        // 路线切换：切到浮层必须把我们建的卡片收掉（否则卡片 + 浮层两份歌词），
-        // 切回卡片则忘掉「已弹过」，让 show() 无条件重建（系统可能已经把卡删了）。
-        if (cfg.mode != mLastMode) {
-            if (cfg.mode == BackscreenConfig.MODE_OVERLAY) {
+        // 每轮对账，而不是「只看路线有没有变化」。
+        // 之前只在 mode != mLastMode 时处理，进程重启后 mLastMode 是 -1，
+        // 首次 apply 会误判成「切到浮层」而把卡片收掉（重启作用域前卡片再也不回来），
+        // 切到浮层的瞬间又会「先建后收」闪一下。现在改成：当前路线不想要的状态一律纠正。
+        if (cfg.mode == BackscreenConfig.MODE_OVERLAY) {
+            // 浮层模式：卡片必须清掉，否则会出现两份歌词。
+            // 只在我们确实建过卡片时才调 h()——否则每 600ms 空转一次，
+            // 还会把系统刚建好的卡删掉（表现为「弹一下又收回」）。
+            if (mCardAuto.shown()) {
                 mCardAuto.dismiss(true);
-            } else {
-                mCardAuto.reset();
             }
-            mLastMode = cfg.mode;
+        } else if (mLastMode == BackscreenConfig.MODE_OVERLAY) {
+            // 刚从浮层切回卡片：忘掉「已弹过」，保证下一行 show() 一定重建。
+            mCardAuto.reset();
         }
+        mLastMode = cfg.mode;
         // 停止 → 播放：系统在暂停超时后会自动删卡，这里重置状态保证下次能重建。
         if (playing && !mLastPlaying) {
             mCardAuto.reset();
@@ -417,18 +464,34 @@ public final class BackscreenBridge {
                 // 停止播放：把宿主值写回，并把我们弹出来的卡片收回，
                 // 背屏回到播放前的页面（用户不用手动关卡片）。
                 applyCard(null, null, null);
-                mCardAuto.dismiss(true);
+                if (mCardAuto.shown()) {
+                    mCardAuto.dismiss(true);
+                }
                 mDetail = "card: idle";
                 return;
             }
-            // 播放中：没有卡片就让系统建一张并自动弹出，用户不用手动翻页。
-            mCardAuto.show(mSource.packageName(), mSource.title(), mSource.artist());
+            // 播放中：卡片不在（系统超时删了 / 首次进入 / 刚从浮层切回来）就重建，
+            // 用户不用手动翻页。mCardAuto 自己保证同一首歌只建一次。
+            BackscreenPlayerProbe probe = mProbe;
+            String pkg = playerPackage();
+            if (pkg == null || pkg.isEmpty()) {
+                // 拿不到播放器：系统建不了卡，保持歌词等待，别每轮空转。
+                mDetail = "card: waiting for player";
+                return;
+            }
+            String title = probe != null && probe.title() != null
+                    ? probe.title() : mSource.title();
+            String artist = probe != null && probe.artist() != null
+                    ? probe.artist() : mSource.artist();
+            mCardAuto.show(pkg, title, artist);
             applyCard(line, sub, next);
             if (mCardAuto.shown()) {
                 mDetail = mDetail + " (auto)";
             }
         } else {
-            mCardAuto.dismiss(true);
+            if (mCardAuto.shown()) {
+                mCardAuto.dismiss(true);
+            }
             restoreCard();
             Context context = currentContext();
             if (context == null) {

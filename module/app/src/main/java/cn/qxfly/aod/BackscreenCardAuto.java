@@ -115,6 +115,8 @@ final class BackscreenCardAuto {
     @Nullable
     private volatile String mShownPackage;
     private volatile boolean mWarnedMissing;
+    /** 「拿不到播放器包名」日志的限流时间戳。 */
+    private volatile long mLastNoPkgLogAt;
 
     // ── 安装 ────────────────────────────────────────────────────────
 
@@ -502,6 +504,13 @@ final class BackscreenCardAuto {
      */
     void show(@Nullable String pkg, @Nullable String title, @Nullable String artist) {
         if (pkg == null || pkg.isEmpty()) {
+            // 不要静默：拿不到播放器包名时卡片永远建不出来，
+            // 这条日志是排查「卡片不出现」的唯一线索（限流 1 次/30s）。
+            long now = SystemClock.elapsedRealtime();
+            if (now - mLastNoPkgLogAt > 30000L) {
+                mLastNoPkgLogAt = now;
+                AodLog.w("backscreen card auto: no player package, card not created");
+            }
             return;
         }
         if (mManager == null) {

@@ -111,6 +111,14 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 b.putString(StateKeys.BACK_BG_ALPHA, String.valueOf(cfg.getBgAlpha()));
                 b.putString(StateKeys.BACK_BG_RADIUS, String.valueOf(cfg.getBgRadius()));
                 b.putString(StateKeys.BACK_IMMERSIVE, cfg.getImmersive() ? "1" : "0");
+                b.putString(StateKeys.BACK_TYPEFACE,
+                        cfg.getTypefaceName() == null ? "" : cfg.getTypefaceName());
+                b.putString(StateKeys.BACK_WEIGHT, String.valueOf(cfg.getWeight()));
+                b.putString(StateKeys.BACK_ITALIC, cfg.getItalic() ? "1" : "0");
+                b.putString(StateKeys.BACK_STROKE_WIDTH, String.valueOf(cfg.getStrokeWidth()));
+                b.putString(StateKeys.BACK_STROKE_COLOR,
+                        String.format(java.util.Locale.US, "%08x", cfg.getStrokeColor()));
+                b.putString(StateKeys.BACK_FULLSCREEN, cfg.getFullScreen() ? "1" : "0");
                 mResolver.call(StateKeys.stateUri(), StateKeys.METHOD_UPDATE, null, b);
                 AodLog.i("backscreen settings saved: enabled=" + cfg.getEnabled()
                         + " mode=" + cfg.getMode() + " pos=" + cfg.getPosition()
@@ -349,6 +357,12 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                     cfg.bgAlphaPercent,
                     cfg.bgRadiusDp,
                     cfg.immersive,
+                    cfg.typefaceName,
+                    cfg.weight,
+                    cfg.italic,
+                    cfg.strokeWidth,
+                    cfg.strokeColor,
+                    cfg.fullScreen,
                     installed,
                     detail == null ? old.getDetail() : detail,
                     build == null ? old.getBuild() : build,

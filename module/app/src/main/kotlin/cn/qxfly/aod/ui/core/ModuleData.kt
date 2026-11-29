@@ -71,6 +71,18 @@ data class BackData @JvmOverloads constructor(
     val bgRadius: Float = 16f,
     /** 沉浸歌词：整屏铺底、只留歌词。 */
     val immersive: Boolean = false,
+    /** 字体族名（null = 系统默认，"custom" = 导入字体）。 */
+    val typefaceName: String? = null,
+    /** 字重：0 粗 / 1 正常 / 2 细。 */
+    val weight: Int = 1,
+    /** 斜体。 */
+    val italic: Boolean = false,
+    /** 描边宽度（dp）。 */
+    val strokeWidth: Float = 0f,
+    /** 描边颜色（ARGB）。 */
+    val strokeColor: Int = 0xFF000000.toInt(),
+    /** 解除内容区限制：浮层铺满整个背屏。 */
+    val fullScreen: Boolean = false,
     /** 背屏进程是否已注入；null = 尚未上报。 */
     val hooksInstalled: Boolean? = null,
     /** 注入详情（"card: 12 chars" / "card: no element" 等）。 */

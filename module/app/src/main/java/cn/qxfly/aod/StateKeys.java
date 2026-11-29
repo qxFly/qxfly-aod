@@ -90,6 +90,18 @@ public final class StateKeys {
     public static final String BACK_BG_RADIUS = "backBgRadius";
     /** 沉浸歌词：整屏铺底、只留歌词（"1"/"0"）。 */
     public static final String BACK_IMMERSIVE = "backImmersive";
+    /** 背屏歌词字体族（null/空 = 系统默认，"custom" = 导入的自定义字体）。 */
+    public static final String BACK_TYPEFACE = "backTypeface";
+    /** 字重：0 粗 / 1 正常 / 2 细。 */
+    public static final String BACK_WEIGHT = "backWeight";
+    /** 是否斜体（"1"/"0"）。 */
+    public static final String BACK_ITALIC = "backItalic";
+    /** 描边宽度（dp）。 */
+    public static final String BACK_STROKE_WIDTH = "backStrokeWidth";
+    /** 描边颜色（ARGB）。 */
+    public static final String BACK_STROKE_COLOR = "backStrokeColor";
+    /** 解除背屏内容区限制：浮层铺满整个背屏（"1"/"0"）。 */
+    public static final String BACK_FULLSCREEN = "backFullscreen";
 
     /** 背屏进程是否已注入（"1"/"0"）。 */
     public static final String BACK_HOOKS = "backHooks";
@@ -102,7 +114,8 @@ public final class StateKeys {
     public static final String[] BACK_KEYS = {
             BACK_ENABLED, BACK_MODE, BACK_POSITION, BACK_TEXT_SIZE, BACK_SHOW_SUB,
             BACK_TEXT_COLOR, BACK_BG_ENABLED, BACK_BG_COLOR, BACK_BG_ALPHA,
-            BACK_BG_RADIUS, BACK_IMMERSIVE,
+            BACK_BG_RADIUS, BACK_IMMERSIVE, BACK_TYPEFACE, BACK_WEIGHT,
+            BACK_ITALIC, BACK_STROKE_WIDTH, BACK_STROKE_COLOR, BACK_FULLSCREEN,
     };
     /** Request stamp (ms); the hook acts once per distinct value. */
     public static final String RESTART_AT = "restartAt";
