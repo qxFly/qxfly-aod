@@ -74,6 +74,9 @@ final class BackscreenCardAuto {
     /** MAML 音乐控制器（名字稳定，不走混淆）。 */
     private static final String MUSIC_CONTROLLER_CLASS =
             "com.miui.maml.elements.MusicController";
+    /** 背屏「智能助理面板」的 View：类名未被混淆，用它来把排队中的弹卡 op 立刻执行。 */
+    private static final String PANEL_CLASS =
+            "com.xiaomi.subscreencenter.SmartAssistantPanel";
 
     /** 合成 bundle 的 notificationKey 前缀，便于在系统日志里辨认。 */
     private static final String KEY_PREFIX = "qxfly:";
@@ -89,6 +92,18 @@ final class BackscreenCardAuto {
     @Nullable
     private volatile ClassLoader mLoader;
     private volatile long mInstallAt;
+
+    /** 智能助理面板实例（launcher 里的 View）与它的 setAssistantVisibleImpl(boolean)。 */
+    @Nullable
+    private volatile java.lang.ref.WeakReference<Object> mPanelRef;
+    @Nullable
+    private volatile Method mSetAssistantVisible;
+    /** 面板的 {@code N(int)}：state 置 0 时排空弹卡队列（类名未混淆，方法名直接用）。 */
+    @Nullable
+    private volatile Method mDrainQueue;
+    @Nullable
+    private volatile android.hardware.display.DisplayManager mDisplayManager;
+    private volatile boolean mPanelShown;
 
     /** 当前播放器包名：由 {@link BackscreenBridge} 每轮从 provider 更新。 */
     @Nullable
@@ -109,6 +124,140 @@ final class BackscreenCardAuto {
         resolveManager(xp, loader);
         hookMusicPackages(xp, loader);
         hookWhitelist(xp, loader);
+        hookPanel(xp, loader);
+    }
+
+    /**
+     * 抓住「智能助理面板」并解析 {@code setAssistantVisibleImpl(boolean)}。
+     *
+     * <p>系统把弹卡请求放进面板的 op 队列（日志里的 {@code enqueueOp}），只有面板
+     * 回到 state 0 时才执行；而面板在背屏熄灭时一直停在非 0 状态，所以请求会一直排队。
+     * {@code setAssistantVisibleImpl(true)} 内部正好是 {@code N(0)}（排空队列），
+     * 背屏点亮时调一下就能立刻把卡片画出来。
+     */
+    private void hookPanel(@NonNull XposedInterface xp, @NonNull ClassLoader loader) {
+        Class<?> cls;
+        try {
+            cls = Class.forName(PANEL_CLASS, true, loader);
+        } catch (Throwable t) {
+            AodLog.w("backscreen card auto: " + PANEL_CLASS + " not found: " + t);
+            return;
+        }
+        try {
+            Method visible = cls.getMethod("setAssistantVisibleImpl", boolean.class);
+            visible.setAccessible(true);
+            mSetAssistantVisible = visible;
+        } catch (Throwable t) {
+            AodLog.w("backscreen card auto: setAssistantVisibleImpl not found: " + t);
+        }
+        try {
+            Method drain = cls.getDeclaredMethod("N", int.class);
+            drain.setAccessible(true);
+            mDrainQueue = drain;
+        } catch (Throwable t) {
+            AodLog.w("backscreen card auto: N(int) not found: " + t);
+        }
+        int hooked = 0;
+        for (Constructor<?> ctor : cls.getDeclaredConstructors()) {
+            try {
+                AodLyricModule.buildHook(xp, ctor, "aodlyric-back-panel-" + hooked)
+                        .intercept(chain -> {
+                            Object result = chain.proceed();
+                            onPanel(chain.getThisObject());
+                            return result;
+                        });
+                hooked++;
+            } catch (Throwable t) {
+                AodLog.w("backscreen card auto: panel ctor hook failed: " + t);
+            }
+        }
+        AodLog.i("backscreen card auto: panel=" + cls.getName()
+                + " ctors hooked=" + hooked
+                + " visible=" + (mSetAssistantVisible != null)
+                + " drain=" + (mDrainQueue != null));
+    }
+
+    private void onPanel(@Nullable Object panel) {
+        if (panel == null) {
+            return;
+        }
+        mPanelRef = new java.lang.ref.WeakReference<>(panel);
+        AodLog.i("backscreen card auto: assistant panel captured");
+    }
+
+    /** 背屏是否处于点亮状态（DOZE / DOZE_SUSPEND / OFF 都不算）。 */
+    boolean rearDisplayOn() {
+        android.hardware.display.DisplayManager dm = mDisplayManager;
+        if (dm == null) {
+            android.content.Context context = ModuleReporter.capturedContext();
+            if (context == null) {
+                return false;
+            }
+            dm = (android.hardware.display.DisplayManager)
+                    context.getSystemService(android.content.Context.DISPLAY_SERVICE);
+            if (dm == null) {
+                return false;
+            }
+            mDisplayManager = dm;
+        }
+        try {
+            android.view.Display display = dm.getDisplay(1);
+            return display != null
+                    && display.getState() == android.view.Display.STATE_ON;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * 让面板立刻执行排队中的弹卡请求。必须在主线程调用。
+     *
+     * <p>不按背屏亮/灭来门控：背屏熄灭时也把卡片建出来（此时不可见但已实例化），
+     * 等屏幕点亮时卡片已经就位，不用再等一轮创建。
+     */
+    private void ensurePanelVisible() {
+        if (mPanelShown) {
+            return;
+        }
+        java.lang.ref.WeakReference<Object> ref = mPanelRef;
+        Object panel = ref == null ? null : ref.get();
+        if (panel == null) {
+            return;
+        }
+        // 优先直接调面板的 N(0)：它的作用就是把 op 队列排空（执行排队中的弹卡）。
+        Method drain = mDrainQueue;
+        if (drain != null) {
+            try {
+                drain.invoke(panel, 0);
+                mPanelShown = true;
+                AodLog.i("backscreen card auto: assistant panel drained (state->0)");
+                return;
+            } catch (Throwable t) {
+                AodLog.w("backscreen card auto: drain failed: "
+                        + t.getClass().getSimpleName() + ": " + t.getMessage());
+            }
+        }
+        Method visible = mSetAssistantVisible;
+        if (visible == null) {
+            return;
+        }
+        try {
+            visible.invoke(panel, true);
+            mPanelShown = true;
+            AodLog.i("backscreen card auto: assistant panel shown");
+        } catch (Throwable t) {
+            AodLog.w("backscreen card auto: show panel failed: "
+                    + t.getClass().getSimpleName() + ": " + t.getMessage());
+        }
+    }
+
+    /** 背屏刚点亮时由桥调用（主线程）：把之前排队的那次弹卡立刻执行掉。 */
+    void onRearDisplayOn() {
+        // 屏幕熄灭期间面板可能已被系统收起，允许再弹一次。
+        mPanelShown = false;
+        if (mShown) {
+            ensurePanelVisible();
+        }
     }
 
     private void resolveManager(@NonNull XposedInterface xp, @NonNull ClassLoader loader) {
@@ -383,6 +532,8 @@ final class BackscreenCardAuto {
             mShown = true;
             mShownPackage = pkg;
             AodLog.i("backscreen card auto: showing music card for " + pkg);
+            // 背屏亮着的话，顺手把排队中的弹卡请求立刻执行掉。
+            ensurePanelVisible();
         } catch (Throwable t) {
             AodLog.w("backscreen card auto: create failed: "
                     + t.getClass().getSimpleName() + ": " + t.getMessage());
@@ -397,6 +548,7 @@ final class BackscreenCardAuto {
             return;
         }
         mShown = false;
+        mPanelShown = false;
         String pkg = mShownPackage;
         mShownPackage = null;
         try {

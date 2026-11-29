@@ -93,6 +93,8 @@ public final class BackscreenBridge {
 
     // ---- 共享状态 ----
     private volatile boolean mLastEnabled;
+    /** 背屏是否点亮：上一轮的值，用来捕捉「熄灭 → 点亮」这一刻。 */
+    private volatile boolean mRearDisplayOn;
     private volatile long mNextIdleRefreshAt;
     private volatile long mLastReportAt;
     @Nullable
@@ -220,6 +222,14 @@ public final class BackscreenBridge {
             boolean enabled = cfg.enabled && mSource.moduleEnabled();
             mLastEnabled = enabled;
             mNextIdleRefreshAt = SystemClock.elapsedRealtime() + TICK_IDLE_MS;
+
+            // 背屏刚点亮：系统把弹卡请求排在面板的 op 队列里（屏幕熄灭时队列不执行），
+            // 这一刻把它排空，卡片就会立刻出现。
+            boolean rearOn = mCardAuto.rearDisplayOn();
+            if (rearOn && !mRearDisplayOn && enabled) {
+                mMain.post(mCardAuto::onRearDisplayOn);
+            }
+            mRearDisplayOn = rearOn;
 
             if (enabled) {
                 String line = mSource.displayLine();
