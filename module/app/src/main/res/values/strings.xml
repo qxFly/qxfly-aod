@@ -5,6 +5,7 @@
     <!-- 底部标签 -->
     <string name="tab_home">主页</string>
     <string name="tab_style">外观</string>
+    <string name="tab_backscreen">背屏</string>
     <string name="tab_settings">设置</string>
     <string name="tab_about">关于</string>
 
@@ -330,4 +331,19 @@
     <string name="back_status_ok">背屏进程已注入（%1$s）</string>
     <string name="back_status_detail">当前：%1$s</string>
     <string name="back_status_fail">背屏进程未注入。请在 LSPosed 里确认作用域包含 com.xiaomi.subscreencenter，并重启背屏进程（或重启手机）。</string>
+
+    <!-- 背屏歌词页 -->
+    <string name="backscreen_page_title">背屏歌词</string>
+    <string name="backscreen_page_subtitle">妙享背屏上的歌词显示方式与样式</string>
+    <string name="back_card_auto_summary">播放音乐会自动调出背屏音乐卡，停止播放自动恢复，无需手动翻到卡片页</string>
+    <string name="back_text_color">文字颜色</string>
+    <string name="back_bg_enabled">歌词背景</string>
+    <string name="back_bg_enabled_summary">文字后面的半透明底衬，壁纸太花时更清晰</string>
+    <string name="back_bg_color">背景颜色</string>
+    <string name="back_bg_alpha">背景不透明度</string>
+    <string name="back_bg_radius">背景圆角</string>
+    <string name="back_immersive">沉浸歌词</string>
+    <string name="back_immersive_summary">整屏铺底、只留歌词，盖住卡片与壁纸</string>
+    <string name="back_preview_line">这就是一番大事</string>
+    <string name="back_preview_sub">翻译 / 下一句预览</string>
 </resources>

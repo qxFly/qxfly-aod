@@ -226,6 +226,12 @@ final class BackscreenOverlay {
         private float mSizeSp = BackscreenConfig.SIZE_DEFAULT;
         private int mPosition = StateKeys.BACK_POS_CENTER;
         private boolean mShowSub = true;
+        private int mTextColor = BackscreenConfig.COLOR_TEXT_DEFAULT;
+        private boolean mBgEnabled = true;
+        private int mBgColor = BackscreenConfig.COLOR_BG_DEFAULT;
+        private int mBgAlphaPercent = BackscreenConfig.ALPHA_DEFAULT;
+        private float mBgRadiusDp = BackscreenConfig.RADIUS_DEFAULT;
+        private boolean mImmersive;
 
         LyricView(@NonNull Context context) {
             super(context);
@@ -245,15 +251,33 @@ final class BackscreenOverlay {
                     || !nextSub.equals(mSub)
                     || mSizeSp != cfg.textSizeSp
                     || mPosition != cfg.position
-                    || mShowSub != cfg.showSub;
+                    || mShowSub != cfg.showSub
+                    || mTextColor != cfg.textColor
+                    || mBgEnabled != cfg.bgEnabled
+                    || mBgColor != cfg.bgColor
+                    || mBgAlphaPercent != cfg.bgAlphaPercent
+                    || mBgRadiusDp != cfg.bgRadiusDp
+                    || mImmersive != cfg.immersive;
             mLine = line;
             mSub = nextSub;
             mSizeSp = cfg.textSizeSp;
             mPosition = cfg.position;
             mShowSub = cfg.showSub;
+            mTextColor = cfg.textColor;
+            mBgEnabled = cfg.bgEnabled;
+            mBgColor = cfg.bgColor;
+            mBgAlphaPercent = cfg.bgAlphaPercent;
+            mBgRadiusDp = cfg.bgRadiusDp;
+            mImmersive = cfg.immersive;
             if (changed) {
                 invalidate();
             }
+        }
+
+        /** 按当前不透明度把 ARGB 颜色压成实际绘制色。 */
+        private int withAlpha(int color, int percent) {
+            int alpha = Math.round(255f * Math.max(0, Math.min(100, percent)) / 100f);
+            return (color & 0x00FFFFFF) | (alpha << 24);
         }
 
         @Override
@@ -262,6 +286,11 @@ final class BackscreenOverlay {
             if (mLine.isEmpty() || getWidth() <= 0 || getHeight() <= 0) {
                 return;
             }
+            // 文字颜色：主行用设置色，副行按 80% 不透明度。
+            mMainPaint.setColor(mTextColor | 0xFF000000);
+            mSubPaint.setColor(withAlpha(mTextColor, 80));
+            mScrimPaint.setColor(withAlpha(mBgColor, mBgAlphaPercent));
+
             float scaled = getResources().getDisplayMetrics().scaledDensity;
             float mainPx = mSizeSp * scaled;
             float subPx = mainPx * 0.62f;
@@ -286,9 +315,16 @@ final class BackscreenOverlay {
             float left = (getWidth() - textWidth) / 2f;
             float pad = mainPx * 0.42f;
 
-            mScrimRect.set(left - pad, top - pad,
-                    left + textWidth + pad, top + blockHeight + pad);
-            canvas.drawRoundRect(mScrimRect, pad * 1.5f, pad * 1.5f, mScrimPaint);
+            if (mImmersive) {
+                // 沉浸：整屏铺底，只留歌词（卡片/壁纸全部被盖住）。
+                canvas.drawRect(0f, 0f, getWidth(), getHeight(), mScrimPaint);
+            } else if (mBgEnabled) {
+                float radius = mBgRadiusDp
+                        * getResources().getDisplayMetrics().density;
+                mScrimRect.set(left - pad, top - pad,
+                        left + textWidth + pad, top + blockHeight + pad);
+                canvas.drawRoundRect(mScrimRect, radius, radius, mScrimPaint);
+            }
 
             canvas.save();
             canvas.translate(left, top);

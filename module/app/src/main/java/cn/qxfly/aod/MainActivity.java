@@ -103,10 +103,21 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 b.putString(StateKeys.BACK_POSITION, String.valueOf(cfg.getPosition()));
                 b.putString(StateKeys.BACK_TEXT_SIZE, String.valueOf(cfg.getTextSize()));
                 b.putString(StateKeys.BACK_SHOW_SUB, cfg.getShowSub() ? "1" : "0");
+                b.putString(StateKeys.BACK_TEXT_COLOR,
+                        String.format(java.util.Locale.US, "%08x", cfg.getTextColor()));
+                b.putString(StateKeys.BACK_BG_ENABLED, cfg.getBgEnabled() ? "1" : "0");
+                b.putString(StateKeys.BACK_BG_COLOR,
+                        String.format(java.util.Locale.US, "%08x", cfg.getBgColor()));
+                b.putString(StateKeys.BACK_BG_ALPHA, String.valueOf(cfg.getBgAlpha()));
+                b.putString(StateKeys.BACK_BG_RADIUS, String.valueOf(cfg.getBgRadius()));
+                b.putString(StateKeys.BACK_IMMERSIVE, cfg.getImmersive() ? "1" : "0");
                 mResolver.call(StateKeys.stateUri(), StateKeys.METHOD_UPDATE, null, b);
                 AodLog.i("backscreen settings saved: enabled=" + cfg.getEnabled()
                         + " mode=" + cfg.getMode() + " pos=" + cfg.getPosition()
-                        + " size=" + cfg.getTextSize() + " sub=" + cfg.getShowSub());
+                        + " size=" + cfg.getTextSize() + " sub=" + cfg.getShowSub()
+                        + " color=" + Integer.toHexString(cfg.getTextColor())
+                        + " bg=" + cfg.getBgEnabled() + "/" + cfg.getBgAlpha()
+                        + " immersive=" + cfg.getImmersive());
             } catch (Throwable t) {
                 AodLog.w("backscreen settings write failed: " + t);
             }
@@ -332,6 +343,12 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                     cfg.position,
                     cfg.textSizeSp,
                     cfg.showSub,
+                    cfg.textColor,
+                    cfg.bgEnabled,
+                    cfg.bgColor,
+                    cfg.bgAlphaPercent,
+                    cfg.bgRadiusDp,
+                    cfg.immersive,
                     installed,
                     detail == null ? old.getDetail() : detail,
                     build == null ? old.getBuild() : build,

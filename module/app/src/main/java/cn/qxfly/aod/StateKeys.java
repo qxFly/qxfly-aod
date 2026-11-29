@@ -78,6 +78,19 @@ public final class StateKeys {
     /** 是否在浮层里显示翻译/下一句（"1"/"0"）。 */
     public static final String BACK_SHOW_SUB = "backShowSub";
 
+    /** 浮层文字颜色（ARGB，8 位十六进制字符串，如 "ffffc8dd"）。 */
+    public static final String BACK_TEXT_COLOR = "backTextColor";
+    /** 浮层是否画背景底衬（"1"/"0"）。 */
+    public static final String BACK_BG_ENABLED = "backBgEnabled";
+    /** 底衬颜色（ARGB）。 */
+    public static final String BACK_BG_COLOR = "backBgColor";
+    /** 底衬不透明度（0–100）。 */
+    public static final String BACK_BG_ALPHA = "backBgAlpha";
+    /** 底衬圆角（dp）。 */
+    public static final String BACK_BG_RADIUS = "backBgRadius";
+    /** 沉浸歌词：整屏铺底、只留歌词（"1"/"0"）。 */
+    public static final String BACK_IMMERSIVE = "backImmersive";
+
     /** 背屏进程是否已注入（"1"/"0"）。 */
     public static final String BACK_HOOKS = "backHooks";
     public static final String BACK_BUILD = "backBuild";
@@ -88,6 +101,8 @@ public final class StateKeys {
     /** 背屏设置键：provider 按组复制，UI 一次写全。 */
     public static final String[] BACK_KEYS = {
             BACK_ENABLED, BACK_MODE, BACK_POSITION, BACK_TEXT_SIZE, BACK_SHOW_SUB,
+            BACK_TEXT_COLOR, BACK_BG_ENABLED, BACK_BG_COLOR, BACK_BG_ALPHA,
+            BACK_BG_RADIUS, BACK_IMMERSIVE,
     };
     /** Request stamp (ms); the hook acts once per distinct value. */
     public static final String RESTART_AT = "restartAt";

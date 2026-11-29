@@ -7,6 +7,7 @@ import cn.qxfly.aod.ui.core.Route
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Home
 import top.yukonga.miuix.kmp.icon.extended.Info
+import top.yukonga.miuix.kmp.icon.extended.ScreenMirroring
 import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.icon.extended.Tune
 
@@ -31,6 +32,12 @@ private data object StyleTab : TabRoute {
     override val icon = MiuixIcons.Tune
 }
 
+private data object BackscreenTab : TabRoute {
+    override val route = Route.Backscreen
+    override val labelRes = R.string.tab_backscreen
+    override val icon = MiuixIcons.ScreenMirroring
+}
+
 private data object SettingsTab : TabRoute {
     override val route = Route.Settings
     override val labelRes = R.string.tab_settings
@@ -43,4 +50,5 @@ private data object AboutTab : TabRoute {
     override val icon = MiuixIcons.Info
 }
 
-internal val TabRoutes: List<TabRoute> = listOf(HomeTab, StyleTab, SettingsTab, AboutTab)
+internal val TabRoutes: List<TabRoute> =
+    listOf(HomeTab, StyleTab, BackscreenTab, SettingsTab, AboutTab)

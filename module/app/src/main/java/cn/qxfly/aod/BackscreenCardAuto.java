@@ -542,9 +542,20 @@ final class BackscreenCardAuto {
 
     /** 播放结束 / 关闭开关时调用（主线程）：把我们弹出来的卡片收回。 */
     void dismiss() {
+        dismiss(false);
+    }
+
+    /**
+     * 收回卡片。
+     *
+     * @param force true 时不管 {@code mShown} 都调一次 {@code h()}：切到自绘浮层、
+     *              关闭总开关这类场景必须把残留的卡片清掉，否则会出现「卡片 + 浮层」
+     *              两份歌词叠在一起。系统里没有卡片时 {@code h()} 本身是空操作。
+     */
+    void dismiss(boolean force) {
         Method dismiss = mDismiss;
         Object manager = mManager;
-        if (!mShown || dismiss == null || manager == null) {
+        if (dismiss == null || manager == null || (!mShown && !force)) {
             return;
         }
         mShown = false;
@@ -559,5 +570,18 @@ final class BackscreenCardAuto {
             AodLog.w("backscreen card auto: dismiss failed: "
                     + t.getClass().getSimpleName() + ": " + t.getMessage());
         }
+    }
+
+    /**
+     * 忘掉「已经弹过」的状态：下一次 {@link #show} 会重新调 {@code g()}。
+     *
+     * <p>系统在暂停超时后会自己把卡片删掉，而我们的 {@code mShown} 仍是 true，
+     * 于是恢复播放时 {@code show()} 直接 return —— 表现就是「浮层切音乐卡有时不成功」。
+     * 播放状态由停转播、或路线切回音乐卡时调这个，保证卡片一定会被重建。
+     */
+    void reset() {
+        mShown = false;
+        mShownPackage = null;
+        mPanelShown = false;
     }
 }

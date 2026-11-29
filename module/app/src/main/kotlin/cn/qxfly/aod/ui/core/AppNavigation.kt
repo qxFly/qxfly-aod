@@ -26,6 +26,10 @@ sealed interface Route : NavKey {
     @Serializable
     data object Style : Route
 
+    /** 背屏歌词（妙享背屏）：独立的底部标签。 */
+    @Serializable
+    data object Backscreen : Route
+
     @Serializable
     data object Settings : Route
 
@@ -52,7 +56,8 @@ sealed interface Route : NavKey {
 }
 
 /** 标签根路由（与底部导航一一对应）。 */
-val TabRootRoutes: List<Route> = listOf(Route.Home, Route.Style, Route.Settings, Route.About)
+val TabRootRoutes: List<Route> =
+    listOf(Route.Home, Route.Style, Route.Backscreen, Route.Settings, Route.About)
 
 /**
  * 多标签导航器：每个底部标签各自持有一个独立的 [NavBackStack]。

@@ -23,13 +23,17 @@ object ModuleUi {
                 // activeTab 不持久化：恢复后回到首页标签，各栈内容仍在。
                 val homeStack = rememberNavBackStack<Route>(Route.Home)
                 val styleStack = rememberNavBackStack<Route>(Route.Style)
+                val backscreenStack = rememberNavBackStack<Route>(Route.Backscreen)
                 val settingsStack = rememberNavBackStack<Route>(Route.Settings)
                 val aboutStack = rememberNavBackStack<Route>(Route.About)
-                val navigator = remember(homeStack, styleStack, settingsStack, aboutStack) {
+                val navigator = remember(
+                    homeStack, styleStack, backscreenStack, settingsStack, aboutStack,
+                ) {
                     AppNavigator(
                         mapOf(
                             Route.Home to homeStack,
                             Route.Style to styleStack,
+                            Route.Backscreen to backscreenStack,
                             Route.Settings to settingsStack,
                             Route.About to aboutStack,
                         ),

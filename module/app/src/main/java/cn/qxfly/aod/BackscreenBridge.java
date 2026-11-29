@@ -86,15 +86,20 @@ public final class BackscreenBridge {
     private volatile boolean mCardTouched;
     /** 卡片上「宿主自己写的值」，停止播放时用来还原。 */
     @NonNull
-    private final Map<String, String> mOriginals = new HashMap<>();
+    private final Map<String, String> mOriginals =
+            new java.util.concurrent.ConcurrentHashMap<>();
     /** 我们最后写进去的值：用来判断卡片是否被宿主重新赋值（换歌）。 */
     @NonNull
-    private final Map<String, String> mLastWritten = new HashMap<>();
+    private final Map<String, String> mLastWritten =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     // ---- 共享状态 ----
     private volatile boolean mLastEnabled;
     /** 背屏是否点亮：上一轮的值，用来捕捉「熄灭 → 点亮」这一刻。 */
     private volatile boolean mRearDisplayOn;
+    /** 上一轮的路线 / 播放状态：用来捕捉路线切换与「停 → 播」跳变。 */
+    private volatile int mLastMode = -1;
+    private volatile boolean mLastPlaying;
     private volatile long mNextIdleRefreshAt;
     private volatile long mLastReportAt;
     @Nullable
@@ -152,7 +157,7 @@ public final class BackscreenBridge {
             }
         }
         // 换歌 / 元数据更新时宿主会重写 mTitleVar；hook 之后立刻把歌词写回，
-        // 避免卡片在两次轮询之间闪一下真实歌名。
+        // 避免卡片在两次轮询之间闪一下真实歌名（同步执行，不留一帧空隙）。
         for (Method method : cls.getDeclaredMethods()) {
             if (!"handleAlbumInfo".equals(method.getName())) {
                 continue;
@@ -161,7 +166,7 @@ public final class BackscreenBridge {
                 AodLyricModule.buildHook(mXp, method, "aodlyric-back-album-info")
                         .intercept(chain -> {
                             Object result = chain.proceed();
-                            mMain.post(this::reapplyCached);
+                            reapplyCached();
                             return result;
                         });
                 AodLog.i("backscreen: hooked MusicControlScreenElement#handleAlbumInfo");
@@ -169,8 +174,75 @@ public final class BackscreenBridge {
                 AodLog.w("backscreen: handleAlbumInfo hook failed: " + t);
             }
         }
+        // 闪屏的根治：updateAlbum(title, artist, album) 是这张卡唯一写
+        // mTitleVar/mArtistVar 并 requestUpdate() 的地方。直接换掉入参，
+        // 宿主从头到尾拿不到真实歌名，卡片上不会出现「歌名闪一下再变歌词」。
+        for (Method method : cls.getDeclaredMethods()) {
+            if (!"updateAlbum".equals(method.getName())) {
+                continue;
+            }
+            Class<?>[] params = method.getParameterTypes();
+            if (params.length != 3 || params[0] != String.class
+                    || params[1] != String.class || params[2] != String.class) {
+                continue;
+            }
+            try {
+                AodLyricModule.buildHook(mXp, method, "aodlyric-back-update-album")
+                        .intercept(chain -> {
+                            Object[] rewritten = rewriteAlbumArgs(chain.getArgs());
+                            return rewritten == null
+                                    ? chain.proceed() : chain.proceed(rewritten);
+                        });
+                AodLog.i("backscreen: hooked MusicControlScreenElement#updateAlbum"
+                        + " (card mode rewrites title/artist)");
+            } catch (Throwable t) {
+                AodLog.w("backscreen: updateAlbum hook failed: " + t);
+            }
+        }
         AodLog.i("backscreen: card constructors hooked=" + hooked
                 + " class=" + cls.getName());
+    }
+
+    /**
+     * 把宿主要写进卡片的 (歌名, 歌手, 专辑) 换成 (歌词, 翻译/下一句, 专辑)。
+     *
+     * <p>返回 {@code null} 表示不改写（不是音乐卡模式 / 没有歌词 / 参数异常），
+     * 调用方走 {@code chain.proceed()}。顺手把宿主真实歌名/歌手记进
+     * {@link #mOriginals}，停止播放时用它还原。
+     */
+    @Nullable
+    private Object[] rewriteAlbumArgs(@NonNull java.util.List<Object> args) {
+        if (args.size() != 3) {
+            return null;
+        }
+        if (!mLastEnabled) {
+            return null;
+        }
+        BackscreenConfig cfg = mSource.backscreen();
+        if (cfg.mode != BackscreenConfig.MODE_CARD) {
+            return null;
+        }
+        String line = mLastLine;
+        if (line == null || line.isEmpty()) {
+            return null;
+        }
+        String translation = mLastTranslation;
+        String next = mLastNext;
+        String sub = translation != null && !translation.isEmpty() ? translation : next;
+        if (sub == null) {
+            sub = "";
+        }
+        Object rawTitle = args.get(0);
+        Object rawArtist = args.get(1);
+        if (rawTitle instanceof String && !((String) rawTitle).isEmpty()) {
+            mOriginals.put("mTitleVar", (String) rawTitle);
+        }
+        if (rawArtist instanceof String && !((String) rawArtist).isEmpty()) {
+            mOriginals.put("mArtistVar", (String) rawArtist);
+        }
+        mLastWritten.put("mTitleVar", line);
+        mLastWritten.put("mArtistVar", sub);
+        return new Object[]{line, sub, args.get(2)};
     }
 
     /** 卡片实例创建（主线程）：换新引用并清空上一张卡的状态。 */
@@ -257,7 +329,8 @@ public final class BackscreenBridge {
     private void idle() {
         mOverlay.hide();
         restoreCard();
-        mCardAuto.dismiss();
+        mCardAuto.dismiss(true);
+        mLastPlaying = false;
         mDetail = "idle";
     }
 
@@ -266,14 +339,31 @@ public final class BackscreenBridge {
                        @Nullable String translation,
                        @Nullable String next) {
         String sub = translation != null && !translation.isEmpty() ? translation : next;
+        boolean playing = line != null && !line.isEmpty();
+
+        // 路线切换：切到浮层必须把我们建的卡片收掉（否则卡片 + 浮层两份歌词），
+        // 切回卡片则忘掉「已弹过」，让 show() 无条件重建（系统可能已经把卡删了）。
+        if (cfg.mode != mLastMode) {
+            if (cfg.mode == BackscreenConfig.MODE_OVERLAY) {
+                mCardAuto.dismiss(true);
+            } else {
+                mCardAuto.reset();
+            }
+            mLastMode = cfg.mode;
+        }
+        // 停止 → 播放：系统在暂停超时后会自动删卡，这里重置状态保证下次能重建。
+        if (playing && !mLastPlaying) {
+            mCardAuto.reset();
+        }
+        mLastPlaying = playing;
+
         if (cfg.mode == BackscreenConfig.MODE_CARD) {
             mOverlay.hide();
-            boolean playing = line != null && !line.isEmpty();
             if (!playing) {
                 // 停止播放：把宿主值写回，并把我们弹出来的卡片收回，
                 // 背屏回到播放前的页面（用户不用手动关卡片）。
                 applyCard(null, null, null);
-                mCardAuto.dismiss();
+                mCardAuto.dismiss(true);
                 mDetail = "card: idle";
                 return;
             }
@@ -284,7 +374,7 @@ public final class BackscreenBridge {
                 mDetail = mDetail + " (auto)";
             }
         } else {
-            mCardAuto.dismiss();
+            mCardAuto.dismiss(true);
             restoreCard();
             Context context = currentContext();
             if (context == null) {

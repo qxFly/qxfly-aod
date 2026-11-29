@@ -1,4 +1,4 @@
-package cn.qxfly.aod.ui.pages
+﻿package cn.qxfly.aod.ui.pages
 
 import android.os.Build
 import androidx.compose.foundation.clickable
@@ -39,7 +39,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.Text
 
-/** 配色模式选项，顺序与 [ColorSchemeMode] 一致。 */
+/** 閰嶈壊妯″紡閫夐」锛岄『搴忎笌 [ColorSchemeMode] 涓€鑷淬€?*/
 private val ColorModeOptions = listOf(
     ColorSchemeMode.System,
     ColorSchemeMode.Light,
@@ -49,7 +49,7 @@ private val ColorModeOptions = listOf(
     ColorSchemeMode.MonetDark,
 )
 
-/** 可选的主题种子色（ARGB），第一个为 null =「跟随壁纸」。 */
+/** 鍙€夌殑涓婚绉嶅瓙鑹诧紙ARGB锛夛紝绗竴涓负 null =銆岃窡闅忓绾搞€嶃€?*/
 private val KeyColorChoices = listOf(
     null,
     0xFF3482FF.toInt(),
@@ -75,7 +75,7 @@ private fun keyColorLabel(argb: Int?): String = when (argb) {
     else -> "#${Integer.toHexString(argb)}"
 }
 
-/** 设置页：只保留 App 自身的设置（主题外观）。歌词外观在歌词页。 */
+/** 璁剧疆椤碉細鍙繚鐣?App 鑷韩鐨勮缃紙涓婚澶栬锛夈€傛瓕璇嶅瑙傚湪姝岃瘝椤点€?*/
 @Composable
 fun SettingsPage(bottomPadding: Dp) {
     val settings = LocalAppSettings.current
@@ -87,10 +87,10 @@ fun SettingsPage(bottomPadding: Dp) {
         ColorSchemeMode.MonetDark,
     )
 
-    // RuntimeShader 需要 Android 13（API 33）；低版本下该开关无实际效果
+    // RuntimeShader 闇€瑕?Android 13锛圓PI 33锛夛紱浣庣増鏈笅璇ュ紑鍏虫棤瀹為檯鏁堟灉
     val blurSupported = Build.VERSION.SDK_INT >= 33
 
-    // 下拉框的选项文案：在组合期一次性解析，避免在非 Composable 的 map 里调用
+    // 涓嬫媺妗嗙殑閫夐」鏂囨锛氬湪缁勫悎鏈熶竴娆℃€цВ鏋愶紝閬垮厤鍦ㄩ潪 Composable 鐨?map 閲岃皟鐢?
     val colorModeLabels = mapOf(
         ColorSchemeMode.System to stringResource(R.string.color_mode_system),
         ColorSchemeMode.Light to stringResource(R.string.color_mode_light),
@@ -100,7 +100,7 @@ fun SettingsPage(bottomPadding: Dp) {
         ColorSchemeMode.MonetDark to stringResource(R.string.color_mode_monet_dark),
     )
 
-    // 回调（非 Composable）里不能调用 isSystemInDarkTheme()，提前在组合期取好
+    // 鍥炶皟锛堥潪 Composable锛夐噷涓嶈兘璋冪敤 isSystemInDarkTheme()锛屾彁鍓嶅湪缁勫悎鏈熷彇濂?
     val systemInDark = isSystemInDarkTheme()
 
     MiuixPage(
@@ -172,100 +172,6 @@ fun SettingsPage(bottomPadding: Dp) {
             }
         }
 
-        item { SmallTitle(text = stringResource(R.string.settings_section_back)) }
-        item {
-            val data = LocalUiHub.current
-            val back by data.back.collectAsStateWithLifecycle()
-            val modes = listOf(
-                stringResource(R.string.back_mode_card),
-                stringResource(R.string.back_mode_overlay),
-            )
-            val positions = listOf(
-                stringResource(R.string.back_pos_top),
-                stringResource(R.string.back_pos_center),
-                stringResource(R.string.back_pos_bottom),
-            )
-            val sizes = listOf(16f, 20f, 24f, 28f, 32f)
-            val sizeLabels = sizes.map { stringResource(R.string.back_size_sp, it.toInt()) }
-            val sizeIndex = sizes.indexOfFirst { it == back.textSize }
-                .takeIf { it >= 0 }
-                ?: sizes.indices.minByOrNull { kotlin.math.abs(sizes[it] - back.textSize) }
-                ?: 1
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-            ) {
-                SwitchPreference(
-                    title = stringResource(R.string.back_enabled),
-                    summary = stringResource(R.string.back_enabled_summary),
-                    checked = back.enabled,
-                    onCheckedChange = { data.setBack(back.copy(enabled = it)) },
-                )
-                if (back.enabled) {
-                    OverlayDropdownPreference(
-                        title = stringResource(R.string.back_mode),
-                        items = modes,
-                        selectedIndex = back.mode.coerceIn(0, modes.lastIndex),
-                        onSelectedIndexChange = { data.setBack(back.copy(mode = it)) },
-                    )
-                    Text(
-                        text = stringResource(
-                            if (back.mode == 1) R.string.back_mode_overlay_summary
-                            else R.string.back_mode_card_summary,
-                        ),
-                        fontSize = 12.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-                    )
-                    if (back.mode == 1) {
-                        OverlayDropdownPreference(
-                            title = stringResource(R.string.back_position),
-                            items = positions,
-                            selectedIndex = back.position.coerceIn(0, positions.lastIndex),
-                            onSelectedIndexChange = { data.setBack(back.copy(position = it)) },
-                        )
-                        OverlayDropdownPreference(
-                            title = stringResource(R.string.back_text_size),
-                            items = sizeLabels,
-                            selectedIndex = sizeIndex,
-                            onSelectedIndexChange = {
-                                data.setBack(back.copy(textSize = sizes[it]))
-                            },
-                        )
-                        SwitchPreference(
-                            title = stringResource(R.string.back_show_sub),
-                            summary = stringResource(R.string.back_show_sub_summary),
-                            checked = back.showSub,
-                            onCheckedChange = { data.setBack(back.copy(showSub = it)) },
-                        )
-                    }
-                    val status = when (back.hooksInstalled) {
-                        null -> stringResource(R.string.back_status_pending)
-                        false -> stringResource(R.string.back_status_fail)
-                        true -> buildString {
-                            append(
-                                stringResource(
-                                    R.string.back_status_ok,
-                                    back.build.ifEmpty { back.process.ifEmpty { "?" } },
-                                ),
-                            )
-                            if (back.detail.isNotEmpty()) {
-                                append('\n')
-                                append(stringResource(R.string.back_status_detail, back.detail))
-                            }
-                        }
-                    }
-                    Text(
-                        text = status,
-                        fontSize = 12.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
-                }
-            }
-        }
-
         item { SmallTitle(text = stringResource(R.string.settings_section_service)) }
         item {
             val context = LocalContext.current
@@ -324,7 +230,7 @@ fun SettingsPage(bottomPadding: Dp) {
     }
 }
 
-/** 可点击的双行设置项：标题 + 说明，整行响应。 */
+/** 鍙偣鍑荤殑鍙岃璁剧疆椤癸細鏍囬 + 璇存槑锛屾暣琛屽搷搴斻€?*/
 @Composable
 private fun ActionRow(
     title: String,

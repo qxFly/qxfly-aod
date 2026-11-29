@@ -59,6 +59,18 @@ data class BackData @JvmOverloads constructor(
     val textSize: Float = 20f,
     /** 浮层里是否显示翻译/下一句。 */
     val showSub: Boolean = true,
+    /** 浮层文字颜色（ARGB）。 */
+    val textColor: Int = 0xFFFFFFFF.toInt(),
+    /** 浮层是否画背景底衬。 */
+    val bgEnabled: Boolean = true,
+    /** 底衬颜色（ARGB，不含 alpha）。 */
+    val bgColor: Int = 0xFF000000.toInt(),
+    /** 底衬不透明度 0–100。 */
+    val bgAlpha: Int = 32,
+    /** 底衬圆角（dp）。 */
+    val bgRadius: Float = 16f,
+    /** 沉浸歌词：整屏铺底、只留歌词。 */
+    val immersive: Boolean = false,
     /** 背屏进程是否已注入；null = 尚未上报。 */
     val hooksInstalled: Boolean? = null,
     /** 注入详情（"card: 12 chars" / "card: no element" 等）。 */
