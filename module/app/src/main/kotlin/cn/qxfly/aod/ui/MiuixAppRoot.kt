@@ -27,7 +27,10 @@ import cn.qxfly.aod.ui.core.ModuleData
 import cn.qxfly.aod.ui.core.MiuixAppTheme
 import cn.qxfly.aod.ui.core.Route
 import cn.qxfly.aod.ui.pages.AboutPage
+import cn.qxfly.aod.ui.pages.BackscreenBgPage
+import cn.qxfly.aod.ui.pages.BackscreenDisplayPage
 import cn.qxfly.aod.ui.pages.BackscreenPage
+import cn.qxfly.aod.ui.pages.BackscreenTextPage
 import cn.qxfly.aod.ui.pages.DiagnosticsPage
 import cn.qxfly.aod.ui.pages.HomePage
 import cn.qxfly.aod.ui.pages.SettingsPage
@@ -109,6 +112,9 @@ fun MiuixAppRoot(
                             entry<Route.StyleText> { StyleTextPage(bottomPadding) }
                             entry<Route.StyleLayout> { StyleLayoutPage(bottomPadding) }
                             entry<Route.StyleImmersive> { StyleImmersivePage(bottomPadding) }
+                            entry<Route.BackscreenText> { BackscreenTextPage(bottomPadding) }
+                            entry<Route.BackscreenBg> { BackscreenBgPage(bottomPadding) }
+                            entry<Route.BackscreenDisplay> { BackscreenDisplayPage(bottomPadding) }
                         }
                     }
                 }

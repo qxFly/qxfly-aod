@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -32,37 +32,41 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cn.qxfly.aod.LyricStyle
 import cn.qxfly.aod.R
+import cn.qxfly.aod.ui.base.BackButton
 import cn.qxfly.aod.ui.base.MiuixPage
+import cn.qxfly.aod.ui.core.AppNavigator
 import cn.qxfly.aod.ui.core.BackData
+import cn.qxfly.aod.ui.core.LocalNavigator
 import cn.qxfly.aod.ui.core.LocalUiHub
+import cn.qxfly.aod.ui.core.Route
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.ChevronForward
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 背屏歌词页（底部标签「背屏」）。
  *
- * 结构：总开关 → 显示方式（系统音乐卡 / 自绘浮层）→ 音乐卡说明 →
- * 浮层样式（位置 / 字号 / 文字颜色 / 背景 / 翻译 / 沉浸）→ 背屏进程状态。
- * 改动即时写入 provider，背屏进程按轮询生效，不需要「保存」按钮。
+ * 布局与「息屏」页一致：**总开关 + 三个分组入口（带当前值摘要）+ 二级页**，
+ * 避免一屏堆三十个控件。
  */
 @Composable
 fun BackscreenPage(bottomPadding: Dp) {
     val data = LocalUiHub.current
     val back by data.back.collectAsStateWithLifecycle()
-    var showTextColor by remember { mutableStateOf(false) }
-    var showBgColor by remember { mutableStateOf(false) }
-    var showStrokeColor by remember { mutableStateOf(false) }
+    val navigator = LocalNavigator.current
 
     MiuixPage(
-        title = stringResource(R.string.backscreen_page_title),
+        title = stringResource(R.string.tab_backscreen),
         subtitle = stringResource(R.string.backscreen_page_subtitle),
         bottomPadding = bottomPadding,
     ) {
-        // ── 总开关 ──────────────────────────────────────────────
         item {
             Card(
                 modifier = Modifier
@@ -77,228 +81,99 @@ fun BackscreenPage(bottomPadding: Dp) {
                 )
             }
         }
-
         if (back.enabled) {
-            // ── 显示方式 ────────────────────────────────────────
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                ) {
-                    OverlayDropdownPreference(
-                        title = stringResource(R.string.back_mode),
-                        items = listOf(
-                            stringResource(R.string.back_mode_card),
-                            stringResource(R.string.back_mode_overlay),
-                        ),
-                        selectedIndex = back.mode.coerceIn(0, 1),
-                        onSelectedIndexChange = { data.setBack(back.copy(mode = it)) },
-                    )
-                    Text(
-                        text = stringResource(
-                            if (back.mode == 1) R.string.back_mode_overlay_summary
-                            else R.string.back_mode_card_summary,
-                        ),
-                        fontSize = 12.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                    )
-                    if (back.mode == 0) {
-                        // 已经自动实现：播放 → 建卡并弹出，停止 → 收回。
-                        Text(
-                            text = stringResource(R.string.back_card_auto_summary),
-                            fontSize = 12.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                        )
-                    }
-                }
-            }
+            item { BackGroupsCard(back, navigator) }
+            item { BackStatusCard(back) }
+        }
+    }
+}
 
-            // ── 样式（两种方式共用：浮层直接用它绘制；音乐卡模式只影响卡片外的浮层备用样式）──
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                ) {
-                    // 预览放在最上面：改字号 / 颜色 / 背景时立刻看到效果（与外观页一致）。
-                    Column(Modifier.padding(12.dp)) {
-                        BackPreview(back)
-                    }
-                }
-            }
-            // ── 位置与字号 ──────────────────────────────────
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                ) {
-                    OverlayDropdownPreference(
-                        title = stringResource(R.string.back_position),
-                        items = listOf(
-                            stringResource(R.string.back_pos_top),
-                            stringResource(R.string.back_pos_center),
-                            stringResource(R.string.back_pos_bottom),
-                        ),
-                        selectedIndex = back.position.coerceIn(0, 2),
-                        onSelectedIndexChange = { data.setBack(back.copy(position = it)) },
-                    )
-                    BackSlider(
-                        label = stringResource(R.string.back_text_size),
-                        value = back.textSize,
-                        range = 12f..40f,
-                        suffix = "sp",
-                        onChange = { data.setBack(back.copy(textSize = it)) },
-                    )
-                    SwitchPreference(
-                        title = stringResource(R.string.back_show_sub),
-                        summary = stringResource(R.string.back_show_sub_summary),
-                        checked = back.showSub,
-                        onCheckedChange = { data.setBack(back.copy(showSub = it)) },
-                    )
-                    ColorRow(
-                        title = stringResource(R.string.back_text_color),
-                        color = back.textColor,
-                        onClick = { showTextColor = true },
-                    )
-                    // 与息屏歌词同一套颜色预设
-                    ColorSwatches(
-                        selected = back.textColor,
-                        onPick = { data.setBack(back.copy(textColor = it)) },
-                        onCustom = { showTextColor = true },
-                    )
-                }
-            }
-            // ── 背景底衬 ────────────────────────────────────
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                ) {
-                    SwitchPreference(
-                        title = stringResource(R.string.back_bg_enabled),
-                        summary = stringResource(R.string.back_bg_enabled_summary),
-                        checked = back.bgEnabled,
-                        onCheckedChange = { data.setBack(back.copy(bgEnabled = it)) },
-                    )
-                    if (back.bgEnabled) {
-                        ColorRow(
-                            title = stringResource(R.string.back_bg_color),
-                            color = back.bgColor,
-                            onClick = { showBgColor = true },
-                        )
-                        ColorSwatches(
-                            selected = back.bgColor,
-                            onPick = { data.setBack(back.copy(bgColor = it)) },
-                            onCustom = { showBgColor = true },
-                        )
-                        BackSlider(
-                            label = stringResource(R.string.back_bg_alpha),
-                            value = back.bgAlpha.toFloat(),
-                            range = 0f..100f,
-                            suffix = "%",
-                            onChange = { data.setBack(back.copy(bgAlpha = it.toInt())) },
-                        )
-                        BackSlider(
-                            label = stringResource(R.string.back_bg_radius),
-                            value = back.bgRadius,
-                            range = 0f..48f,
-                            suffix = "dp",
-                            onChange = { data.setBack(back.copy(bgRadius = it)) },
-                        )
-                    }
-                    SwitchPreference(
-                        title = stringResource(R.string.back_fullscreen),
-                        summary = stringResource(R.string.back_fullscreen_summary),
-                        checked = back.fullScreen,
-                        onCheckedChange = { data.setBack(back.copy(fullScreen = it)) },
-                    )
-                    SwitchPreference(
-                        title = stringResource(R.string.back_immersive),
-                        summary = stringResource(R.string.back_immersive_summary),
-                        checked = back.immersive,
-                        onCheckedChange = { data.setBack(back.copy(immersive = it)) },
-                    )
-                }
-            }
-            // ── 字体 / 描边（与息屏歌词同一套渲染代码，各存一份设置）──
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                ) {
-                    BackLabel(stringResource(R.string.back_typeface))
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        StyleFonts.forEach { (labelRes, value) ->
-                            SelectableChip(
-                                label = stringResource(labelRes),
-                                selected = back.typefaceName == value,
-                                modifier = Modifier.weight(1f),
-                                onClick = { data.setBack(back.copy(typefaceName = value)) },
-                            )
-                        }
-                        SelectableChip(
-                            label = stringResource(R.string.font_custom),
-                            selected = back.typefaceName == "custom",
-                            modifier = Modifier.weight(1f),
-                            onClick = { data.setBack(back.copy(typefaceName = "custom")) },
-                        )
-                    }
-                    BackSlider(
-                        label = stringResource(R.string.back_stroke_width),
-                        value = back.strokeWidth,
-                        range = 0f..4f,
-                        suffix = "dp",
-                        onChange = { data.setBack(back.copy(strokeWidth = it)) },
-                    )
-                    ColorRow(
-                        title = stringResource(R.string.back_stroke_color),
-                        color = back.strokeColor,
-                        onClick = { showStrokeColor = true },
-                    )
-                }
-            }
+@Composable
+private fun BackGroupsCard(back: BackData, navigator: AppNavigator) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        insideMargin = PaddingValues(0.dp),
+    ) {
+        BackGroupRow(
+            title = stringResource(R.string.back_group_text),
+            summary = stringResource(
+                R.string.back_group_text_value,
+                back.textSize.toInt(),
+                backTypefaceLabel(back.typefaceName),
+            ),
+        ) { navigator.push(Route.BackscreenText) }
+        BackGroupDivider()
+        BackGroupRow(
+            title = stringResource(R.string.back_group_bg),
+            summary = if (back.bgEnabled) {
+                stringResource(R.string.back_group_bg_value, back.bgAlpha)
+            } else {
+                stringResource(R.string.back_group_bg_off)
+            },
+        ) { navigator.push(Route.BackscreenBg) }
+        BackGroupDivider()
+        BackGroupRow(
+            title = stringResource(R.string.back_group_display),
+            summary = stringResource(
+                if (back.mode == 1) R.string.back_mode_overlay
+                else R.string.back_mode_card,
+            ),
+        ) { navigator.push(Route.BackscreenDisplay) }
+    }
+}
 
-            // ── 背屏进程状态 ────────────────────────────────────
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                ) {
-                    val status = when (back.hooksInstalled) {
-                        null -> stringResource(R.string.back_status_pending)
-                        false -> stringResource(R.string.back_status_fail)
-                        true -> buildString {
-                            append(
-                                stringResource(
-                                    R.string.back_status_ok,
-                                    back.build.ifEmpty { back.process.ifEmpty { "?" } },
-                                ),
-                            )
-                            if (back.detail.isNotEmpty()) {
-                                append('\n')
-                                append(stringResource(R.string.back_status_detail, back.detail))
-                            }
-                        }
-                    }
-                    Text(
-                        text = status,
-                        fontSize = 12.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(16.dp),
-                    )
-                }
+// ── 二级页：文字 ───────────────────────────────────────────────────
+
+@Composable
+internal fun BackscreenTextPage(bottomPadding: Dp) {
+    val data = LocalUiHub.current
+    val navigator = LocalNavigator.current
+    val back by data.back.collectAsStateWithLifecycle()
+    var showTextColor by remember { mutableStateOf(false) }
+    var showStrokeColor by remember { mutableStateOf(false) }
+
+    MiuixPage(
+        title = stringResource(R.string.back_group_text),
+        navigationIcon = { BackButton { navigator.pop() } },
+        bottomPadding = bottomPadding,
+    ) {
+        item { BackPreviewCard(back) }
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                BackSlider(
+                    label = stringResource(R.string.back_text_size),
+                    value = back.textSize,
+                    range = 12f..40f,
+                    onChange = { data.setBack(back.copy(textSize = it)) },
+                )
+                BackFontChips(back) { data.setBack(it) }
+                ColorRow(
+                    title = stringResource(R.string.back_text_color),
+                    color = back.textColor,
+                    onClick = { showTextColor = true },
+                )
+                ColorSwatches(
+                    selected = back.textColor,
+                    onPick = { data.setBack(back.copy(textColor = it)) },
+                    onCustom = { showTextColor = true },
+                )
+                BackSlider(
+                    label = stringResource(R.string.back_stroke_width),
+                    value = back.strokeWidth,
+                    range = 0f..LyricStyle.STROKE_MAX_DP,
+                    onChange = { data.setBack(back.copy(strokeWidth = it)) },
+                )
+                ColorRow(
+                    title = stringResource(R.string.back_stroke_color),
+                    color = back.strokeColor,
+                    onClick = { showStrokeColor = true },
+                )
             }
         }
     }
@@ -310,16 +185,6 @@ fun BackscreenPage(bottomPadding: Dp) {
             onConfirm = {
                 showTextColor = false
                 data.setBack(back.copy(textColor = it))
-            },
-        )
-    }
-    if (showBgColor) {
-        ColorPickerDialog(
-            initial = back.bgColor,
-            onDismiss = { showBgColor = false },
-            onConfirm = {
-                showBgColor = false
-                data.setBack(back.copy(bgColor = it))
             },
         )
     }
@@ -335,46 +200,253 @@ fun BackscreenPage(bottomPadding: Dp) {
     }
 }
 
-/** 「标签」小标题：页面内分组的轻量标题。 */
+// ── 二级页：背景与位置 ─────────────────────────────────────────────
+
 @Composable
-private fun BackLabel(text: String) {
-    Text(
-        text = text,
-        fontSize = 13.sp,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        modifier = Modifier.padding(start = 16.dp, top = 12.dp),
-    )
+internal fun BackscreenBgPage(bottomPadding: Dp) {
+    val data = LocalUiHub.current
+    val navigator = LocalNavigator.current
+    val back by data.back.collectAsStateWithLifecycle()
+    var showBgColor by remember { mutableStateOf(false) }
+
+    MiuixPage(
+        title = stringResource(R.string.back_group_bg),
+        navigationIcon = { BackButton { navigator.pop() } },
+        bottomPadding = bottomPadding,
+    ) {
+        item { BackPreviewCard(back) }
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                SwitchPreference(
+                    title = stringResource(R.string.back_bg_enabled),
+                    summary = stringResource(R.string.back_bg_enabled_summary),
+                    checked = back.bgEnabled,
+                    onCheckedChange = { data.setBack(back.copy(bgEnabled = it)) },
+                )
+                if (back.bgEnabled) {
+                    ColorRow(
+                        title = stringResource(R.string.back_bg_color),
+                        color = back.bgColor,
+                        onClick = { showBgColor = true },
+                    )
+                    ColorSwatches(
+                        selected = back.bgColor,
+                        onPick = { data.setBack(back.copy(bgColor = it)) },
+                        onCustom = { showBgColor = true },
+                    )
+                    BackSlider(
+                        label = stringResource(R.string.back_bg_alpha),
+                        value = back.bgAlpha.toFloat(),
+                        range = 0f..100f,
+                        onChange = { data.setBack(back.copy(bgAlpha = it.toInt())) },
+                    )
+                    BackSlider(
+                        label = stringResource(R.string.back_bg_radius),
+                        value = back.bgRadius,
+                        range = 0f..48f,
+                        onChange = { data.setBack(back.copy(bgRadius = it)) },
+                    )
+                }
+            }
+        }
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                OverlayDropdownPreference(
+                    title = stringResource(R.string.back_position),
+                    items = listOf(
+                        stringResource(R.string.back_pos_top),
+                        stringResource(R.string.back_pos_center),
+                        stringResource(R.string.back_pos_bottom),
+                    ),
+                    selectedIndex = back.position.coerceIn(0, 2),
+                    onSelectedIndexChange = { data.setBack(back.copy(position = it)) },
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.back_show_sub),
+                    summary = stringResource(R.string.back_show_sub_summary),
+                    checked = back.showSub,
+                    onCheckedChange = { data.setBack(back.copy(showSub = it)) },
+                )
+            }
+        }
+    }
+
+    if (showBgColor) {
+        ColorPickerDialog(
+            initial = back.bgColor,
+            onDismiss = { showBgColor = false },
+            onConfirm = {
+                showBgColor = false
+                data.setBack(back.copy(bgColor = it))
+            },
+        )
+    }
 }
 
-/** 简化的滑条行：标签 + 当前值，下面一条滑条（背屏页控件少，不需要输入框）。 */
+// ── 二级页：显示方式 ───────────────────────────────────────────────
+
+@Composable
+internal fun BackscreenDisplayPage(bottomPadding: Dp) {
+    val data = LocalUiHub.current
+    val back by data.back.collectAsStateWithLifecycle()
+
+    MiuixPage(
+        title = stringResource(R.string.back_group_display),
+        bottomPadding = bottomPadding,
+    ) {
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                OverlayDropdownPreference(
+                    title = stringResource(R.string.back_mode),
+                    items = listOf(
+                        stringResource(R.string.back_mode_card),
+                        stringResource(R.string.back_mode_overlay),
+                    ),
+                    selectedIndex = back.mode.coerceIn(0, 1),
+                    onSelectedIndexChange = { data.setBack(back.copy(mode = it)) },
+                )
+            }
+        }
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                SwitchPreference(
+                    title = stringResource(R.string.back_immersive),
+                    summary = stringResource(R.string.back_immersive_summary),
+                    checked = back.immersive,
+                    onCheckedChange = { data.setBack(back.copy(immersive = it)) },
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.back_fullscreen),
+                    summary = stringResource(R.string.back_fullscreen_summary),
+                    checked = back.fullScreen,
+                    onCheckedChange = { data.setBack(back.copy(fullScreen = it)) },
+                )
+            }
+        }
+        item { BackStatusCard(back) }
+    }
+}
+
+// ── 共用小组件 ─────────────────────────────────────────────────────
+
+@Composable
+private fun BackPreviewCard(back: BackData) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        insideMargin = PaddingValues(12.dp),
+    ) {
+        BackPreview(back)
+    }
+}
+
 @Composable
 private fun BackSlider(
     label: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
-    suffix: String,
     onChange: (Float) -> Unit,
 ) {
-    Column(
+    SliderPreference(
+        title = label,
+        value = value,
+        valueRange = range,
+        onValueChange = onChange,
+    )
+}
+
+@Composable
+private fun BackFontChips(back: BackData, onPick: (BackData) -> Unit) {
+    Text(
+        text = stringResource(R.string.back_typeface),
+        fontSize = 13.sp,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        modifier = Modifier.padding(start = 16.dp, top = 8.dp),
+    )
+    Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), fontSize = 14.sp)
+        StyleFonts.forEach { (labelRes, value) ->
+            SelectableChip(
+                label = stringResource(labelRes),
+                selected = back.typefaceName == value,
+                modifier = Modifier.weight(1f),
+                onClick = { onPick(back.copy(typefaceName = value)) },
+            )
+        }
+        SelectableChip(
+            label = stringResource(R.string.font_custom),
+            selected = back.typefaceName == "custom",
+            modifier = Modifier.weight(1f),
+            onClick = { onPick(back.copy(typefaceName = "custom")) },
+        )
+    }
+}
+
+/** 字体名 → 展示文案（与 StyleEditor 的 textStyleSummary 保持一致）。 */
+@Composable
+private fun backTypefaceLabel(name: String?): String = when (name) {
+    "sans-serif" -> stringResource(R.string.font_sans)
+    "serif" -> stringResource(R.string.font_serif)
+    "monospace" -> stringResource(R.string.font_mono)
+    "custom" -> stringResource(R.string.font_custom)
+    else -> stringResource(R.string.font_system)
+}
+
+@Composable
+private fun BackGroupRow(title: String, summary: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp)
             Text(
-                text = if (suffix == "%") "${value.toInt()}%" else "${value.toInt()} $suffix",
+                text = summary,
                 fontSize = 12.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
-        top.yukonga.miuix.kmp.basic.Slider(
-            value = value,
-            onValueChange = onChange,
-            valueRange = range,
-            modifier = Modifier.fillMaxWidth(),
+        top.yukonga.miuix.kmp.basic.Icon(
+            imageVector = MiuixIcons.ChevronForward,
+            contentDescription = null,
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
     }
+}
+
+@Composable
+private fun BackGroupDivider() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp)
+            .height(1.dp)
+            .background(MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.12f)),
+    )
 }
 
 /** 「标题 + 色块」一行，点击打开取色器。 */
@@ -397,10 +469,40 @@ private fun ColorRow(title: String, color: Int, onClick: () -> Unit) {
     }
 }
 
-/**
- * 浮层预览：等比缩小的背屏（976×596），按当前设置画一帧歌词。
- * 背景用渐变模拟壁纸，方便看清底衬与文字颜色的对比。
- */
+@Composable
+private fun BackStatusCard(back: BackData) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+    ) {
+        val status = when (back.hooksInstalled) {
+            null -> stringResource(R.string.back_status_pending)
+            false -> stringResource(R.string.back_status_fail)
+            true -> buildString {
+                append(
+                    stringResource(
+                        R.string.back_status_ok,
+                        back.build.ifEmpty { back.process.ifEmpty { "?" } },
+                    ),
+                )
+                if (back.detail.isNotEmpty()) {
+                    append(" · ")
+                    append(back.detail)
+                }
+            }
+        }
+        Text(
+            text = status,
+            fontSize = 12.sp,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.padding(16.dp),
+        )
+    }
+}
+
+// ── 预览 ───────────────────────────────────────────────────────────
+
 @Composable
 private fun BackPreview(back: BackData) {
     val screenBg = Brush.verticalGradient(listOf(Color(0xFF3A4A5C), Color(0xFF7A8FA6)))
@@ -409,15 +511,10 @@ private fun BackPreview(back: BackData) {
             .fillMaxWidth()
             .height(150.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(screenBg),
+            .let {
+                if (back.immersive) it.background(Color.Black) else it.background(screenBg)
+            },
     ) {
-        if (back.immersive) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color(back.bgColor).copy(alpha = back.bgAlpha / 100f)),
-            )
-        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -429,7 +526,6 @@ private fun BackPreview(back: BackData) {
             },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val textSize = (back.textSize * 0.55f).sp
             Box(
                 Modifier
                     .clip(RoundedCornerShape(back.bgRadius.dp))
@@ -442,8 +538,12 @@ private fun BackPreview(back: BackData) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = stringResource(R.string.back_preview_line),
-                        fontSize = textSize,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = (back.textSize * 0.55f).sp,
+                        fontWeight = when (back.weight) {
+                            0 -> FontWeight.Bold
+                            2 -> FontWeight.Light
+                            else -> FontWeight.Normal
+                        },
                         color = Color(back.textColor),
                         textAlign = TextAlign.Center,
                     )
@@ -459,14 +559,12 @@ private fun BackPreview(back: BackData) {
                 }
             }
         }
-        // 右上的「时钟」占位，模拟真实背屏布局
         Row(
             Modifier
                 .align(Alignment.TopEnd)
                 .padding(10.dp),
             horizontalArrangement = Arrangement.End,
         ) {
-            Spacer(Modifier.width(4.dp))
             Text(
                 text = "19:20",
                 fontSize = 11.sp,

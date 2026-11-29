@@ -4,7 +4,7 @@
 
     <!-- 底部标签 -->
     <string name="tab_home">主页</string>
-    <string name="tab_style">外观</string>
+    <string name="tab_style">息屏</string>
     <string name="tab_backscreen">背屏</string>
     <string name="tab_settings">设置</string>
     <string name="tab_about">关于</string>
@@ -338,7 +338,7 @@
     <string name="back_card_auto_summary">播放音乐会自动调出背屏音乐卡，停止播放自动恢复，无需手动翻到卡片页</string>
     <string name="back_text_color">文字颜色</string>
     <string name="back_bg_enabled">歌词背景</string>
-    <string name="back_bg_enabled_summary">文字后面的半透明底衬，壁纸太花时更清晰</string>
+    <string name="back_bg_enabled_summary">壁纸太花时更清晰</string>
     <string name="back_bg_color">背景颜色</string>
     <string name="back_bg_alpha">背景不透明度</string>
     <string name="back_bg_radius">背景圆角</string>
@@ -347,8 +347,16 @@
     <string name="back_preview_line">这就是一番大事</string>
     <string name="back_preview_sub">翻译 / 下一句预览</string>
     <string name="back_fullscreen">解除内容区域限制</string>
-    <string name="back_fullscreen_summary">让歌词浮层铺满整个背屏（包括摄像头两侧），沉浸模式下恒为开启</string>
+    <string name="back_fullscreen_summary">铺满整个背屏，包括摄像头两侧</string>
     <string name="back_typeface">字体</string>
     <string name="back_stroke_width">描边宽度</string>
     <string name="back_stroke_color">描边颜色</string>
+
+    <!-- 背屏页：分组入口与摘要 -->
+    <string name="back_group_text">文字</string>
+    <string name="back_group_text_value">%1$d sp · %2$s</string>
+    <string name="back_group_bg">背景与位置</string>
+    <string name="back_group_bg_value">背景开启 · %1$d%%</string>
+    <string name="back_group_bg_off">背景关闭</string>
+    <string name="back_group_display">显示方式</string>
 </resources>

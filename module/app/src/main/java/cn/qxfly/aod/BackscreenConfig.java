@@ -64,7 +64,7 @@ public final class BackscreenConfig {
     public final float strokeWidth;
     /** 描边颜色（ARGB）。 */
     public final int strokeColor;
-    /** 是否铺满整个背屏（忽略内容区限制；沉浸模式下恒为 true）。 */
+    /** 是否铺满整个背屏（忽略内容区限制）。沉浸与它各自独立： */
     public final boolean fullScreen;
 
     public BackscreenConfig(boolean enabled, int mode, int position,
@@ -100,7 +100,8 @@ public final class BackscreenConfig {
         this.italic = italic;
         this.strokeWidth = LyricStyle.clampStrokeDp(strokeWidth);
         this.strokeColor = strokeColor;
-        this.fullScreen = fullScreen || immersive;
+        // 黑底是否覆盖整个背屏：由「沉浸」与「解除内容区域限制」各自决定，互不绑定。
+        this.fullScreen = fullScreen;
     }
 
     /** 底衬实际透明度（0–1）。 */

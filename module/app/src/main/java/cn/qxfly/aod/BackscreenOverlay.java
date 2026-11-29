@@ -231,12 +231,17 @@ final class BackscreenOverlay {
         lyric.setText(line);
         lyric.setShadowLayer(0f, 0f, 0f, 0x00000000);
 
-        // 布局：沉浸模式下整屏铺底（黑），普通模式按设置画底衬。
-        int visibleLeft = mFullScreen ? 0 : mContentLeft;
-        int lyricLeft = mContentLeft + Math.round(visibleLeft == 0 ? 0 : 0);
-        // 文字始终在可见内容区内（整屏铺底时不压到摄像头下方）。
+        // 两个开关互相独立：
+        //  - 沉浸（cfg.immersive）：整块黑底。没解除限制时，黑底只铺在内容区里；
+        //  - 解除限制（cfg.fullScreen）：窗口本身铺满整个背屏，黑底与文字都能盖到摄像头两侧。
+        // 没开沉浸时，窗口保持透明，只画圆角底衬。
+        boolean black = cfg.immersive;
+        root.setBackgroundColor(black ? 0xFF000000 : 0x00000000);
+
         int pad = Math.round(Math.max(12f, cfg.textSizeSp * density * 0.6f));
-        lyric.setPadding(mContentLeft + pad, pad, pad, withSub
+        // 文字排在可见内容区内，避免被摄像头挡住；未解除限制时窗口本来就只到内容区。
+        int leftPad = mContentLeft + pad;
+        lyric.setPadding(leftPad, pad, pad, withSub
                 ? Math.round(cfg.textSizeSp * density * 2.2f) : pad);
 
         android.widget.TextView subView = mSub;
@@ -249,10 +254,10 @@ final class BackscreenOverlay {
                 subView.setTextColor((cfg.textColor & 0x00FFFFFF) | 0xCC000000);
                 subView.setTypeface(style.typeface);
                 subView.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-                subView.setPadding(mContentLeft + pad, 0, pad, pad);
+                subView.setPadding(leftPad, 0, pad, pad);
             }
         }
-        // 位置：沉浸模式居中占满；否则按上/中/下调整卡片容器的重力。
+        // 位置：按上/中/下调整主行重力。
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) lyric.getLayoutParams();
         lp.gravity = switch (cfg.position) {
             case StateKeys.BACK_POS_TOP -> Gravity.TOP;
@@ -289,8 +294,8 @@ final class BackscreenOverlay {
             lp.width = mScreenWidth;
         }
         if (cfg.immersive) {
-            // 沉浸：整屏黑底。窗口格式设成 OPAQUE，容器背景纯黑——
-            // 黑色要盖住窗口允许范围内的每个像素。
+            // 沉浸：黑底不透明。窗口本身多大就黑多大——没解除限制时黑底只在内容区，
+            // 解除限制时（上面已把窗口铺满）黑底覆盖整个背屏。
             lp.format = PixelFormat.OPAQUE;
             lp.alpha = 1f;
         }

@@ -428,6 +428,8 @@ public final class BackscreenBridge {
         // 之前只在 mode != mLastMode 时处理，进程重启后 mLastMode 是 -1，
         // 首次 apply 会误判成「切到浮层」而把卡片收掉（重启作用域前卡片再也不回来），
         // 切到浮层的瞬间又会「先建后收」闪一下。现在改成：当前路线不想要的状态一律纠正。
+        boolean reenterCard = mLastMode == BackscreenConfig.MODE_OVERLAY
+                && cfg.mode == BackscreenConfig.MODE_CARD;
         if (cfg.mode == BackscreenConfig.MODE_OVERLAY) {
             // 浮层模式：卡片必须清掉，否则会出现两份歌词。
             // 只在我们确实建过卡片时才调 h()——否则每 600ms 空转一次，
@@ -435,9 +437,15 @@ public final class BackscreenBridge {
             if (mCardAuto.shown()) {
                 mCardAuto.dismiss(true);
             }
-        } else if (mLastMode == BackscreenConfig.MODE_OVERLAY) {
-            // 刚从浮层切回卡片：忘掉「已弹过」，保证下一行 show() 一定重建。
+        } else if (reenterCard) {
+            // 刚切回卡片：上一张卡可能还在、也可能被系统删了，但内容还是旧状态。
+            // 先收掉再重建，保证卡片一定重新出现（而不是依赖 show() 的状态判断）。
+            if (mCardAuto.shown()) {
+                mCardAuto.dismiss(true);
+            }
             mCardAuto.reset();
+            mCardTouched = false;
+            mLastHostTitle = null;
         }
         mLastMode = cfg.mode;
         // 停止 → 播放：系统在暂停超时后会自动删卡，这里重置状态保证下次能重建。
@@ -484,6 +492,11 @@ public final class BackscreenBridge {
             String artist = probe != null && probe.artist() != null
                     ? probe.artist() : mSource.artist();
             mCardAuto.show(pkg, title, artist);
+            // 重建后卡片元素是新的：重新探测变量并在下一轮把歌词写进去。
+            if (reenterCard) {
+                mProbed = false;
+                mCardElement = null;
+            }
             applyCard(line, sub, next);
             if (mCardAuto.shown()) {
                 mDetail = mDetail + " (auto)";

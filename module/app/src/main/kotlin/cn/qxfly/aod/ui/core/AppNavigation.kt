@@ -53,6 +53,20 @@ sealed interface Route : NavKey {
     /** 息屏沉浸：模式 / 九宫格定位 / 横屏。 */
     @Serializable
     data object StyleImmersive : Route
+
+    // ---- 背屏歌词的二级页（从「背屏」标签压栈进入）----
+
+    /** 文字：字号 / 字体 / 颜色 / 描边。 */
+    @Serializable
+    data object BackscreenText : Route
+
+    /** 背景与位置：底衬 / 圆角 / 位置 / 翻译。 */
+    @Serializable
+    data object BackscreenBg : Route
+
+    /** 显示方式：系统音乐卡 / 自绘浮层 / 沉浸 / 解除内容区限制。 */
+    @Serializable
+    data object BackscreenDisplay : Route
 }
 
 /** 标签根路由（与底部导航一一对应）。 */
