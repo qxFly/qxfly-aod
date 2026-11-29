@@ -100,6 +100,20 @@ public final class BackscreenBridge {
     /** 上一轮的路线 / 播放状态：用来捕捉路线切换与「停 → 播」跳变。 */
     private volatile int mLastMode = -1;
     private volatile boolean mLastPlaying;
+    /** 宿主最后一次写卡片的真实歌名/歌手，以及上一首的歌名（换歌判定用）。 */
+    @Nullable
+    private volatile String mHostTitle;
+    @Nullable
+    private volatile String mHostArtist;
+    @Nullable
+    private volatile String mLastHostTitle;
+    /** 换歌后等新歌词的空窗期：此时放行宿主原值，不写旧歌词。 */
+    private volatile boolean mCardAwaitTrack;
+    /** provider 里的曲目/歌词换过的时间戳，用于判断歌词是否足够新。 */
+    private volatile long mTrackStampAt;
+    /** 上一轮 provider 里的曲目，用来发现换歌。 */
+    @Nullable
+    private volatile String mLastTrack;
     private volatile long mNextIdleRefreshAt;
     private volatile long mLastReportAt;
     @Nullable
@@ -234,12 +248,40 @@ public final class BackscreenBridge {
         }
         Object rawTitle = args.get(0);
         Object rawArtist = args.get(1);
-        if (rawTitle instanceof String && !((String) rawTitle).isEmpty()) {
-            mOriginals.put("mTitleVar", (String) rawTitle);
+        String hostTitle = rawTitle instanceof String ? (String) rawTitle : "";
+        String hostArtist = rawArtist instanceof String ? (String) rawArtist : "";
+        if (!hostTitle.isEmpty()) {
+            mOriginals.put("mTitleVar", hostTitle);
         }
-        if (rawArtist instanceof String && !((String) rawArtist).isEmpty()) {
-            mOriginals.put("mArtistVar", (String) rawArtist);
+        if (!hostArtist.isEmpty()) {
+            mOriginals.put("mArtistVar", hostArtist);
         }
+        // 换歌判定：宿主的歌名/歌手变了，说明这是一首新歌，而 provider 里的歌词
+        // 还属于上一首（背屏轮询 600ms 才刷新）。这时先放行宿主原值，等新歌词
+        // 到了由 #apply 写进去——否则新歌会一直挂着旧歌词，看起来像「不更新」。
+        boolean newTrack = !hostTitle.isEmpty()
+                && !hostTitle.equals(mHostTitle)
+                && (mLastHostTitle == null || !hostTitle.equals(mLastHostTitle));
+        if (!hostTitle.isEmpty()) {
+            mLastHostTitle = hostTitle;
+        }
+        // 宿主歌名与 provider 曲目是否对得上（卡片上的标题多半已经被我们写成歌词，
+        // 但 mHostTitle 记的是宿主真实歌名）。
+        String track = mSource.track();
+        boolean trackMatches = !hostTitle.isEmpty()
+                && (track == null || track.isEmpty()
+                || track.toLowerCase(java.util.Locale.ROOT)
+                        .contains(hostTitle.toLowerCase(java.util.Locale.ROOT)));
+        if (newTrack && mTrackStampAt > 0 && !trackMatches) {
+            mHostTitle = hostTitle;
+            mHostArtist = hostArtist;
+            mCardAwaitTrack = true;
+            AodLog.i("backscreen: card track changed -> " + hostTitle);
+            return null;
+        }
+        mHostTitle = hostTitle.isEmpty() ? mHostTitle : hostTitle;
+        mHostArtist = hostArtist;
+        mCardAwaitTrack = false;
         mLastWritten.put("mTitleVar", line);
         mLastWritten.put("mArtistVar", sub);
         return new Object[]{line, sub, args.get(2)};
@@ -356,6 +398,18 @@ public final class BackscreenBridge {
             mCardAuto.reset();
         }
         mLastPlaying = playing;
+
+        // 曲目变了（provider 的 track 与卡片上记的不同）→ 歌词换首歌，
+        // 记下时间戳；#rewriteAlbumArgs 用它判断「新歌刚来、歌词还是旧的」。
+        String track = mSource.track();
+        if (track != null && !track.equals(mLastTrack)) {
+            mLastTrack = track;
+            mTrackStampAt = System.currentTimeMillis();
+            mCardAwaitTrack = false;
+            // 卡片上还留着上一首的真实歌名时，宿主不会再调 updateAlbum，
+            // 这里把「宿主上一首」清空，下一次 updateAlbum 才会被判定为换歌。
+            mLastHostTitle = null;
+        }
 
         if (cfg.mode == BackscreenConfig.MODE_CARD) {
             mOverlay.hide();

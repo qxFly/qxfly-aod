@@ -115,105 +115,96 @@ fun BackscreenPage(bottomPadding: Dp) {
                 }
             }
 
-            if (back.mode == 1) {
-                // ── 浮层预览 ────────────────────────────────────
-                item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                        insideMargin = androidx.compose.foundation.layout.PaddingValues(12.dp),
-                    ) {
+            // ── 样式（两种方式共用：浮层直接用它绘制；音乐卡模式只影响卡片外的浮层备用样式）──
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                    // 预览放在最上面：改字号 / 颜色 / 背景时立刻看到效果（与外观页一致）。
+                    Column(Modifier.padding(12.dp)) {
                         BackPreview(back)
                     }
                 }
-                // ── 位置与字号 ──────────────────────────────────
-                item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                    ) {
-                        OverlayDropdownPreference(
-                            title = stringResource(R.string.back_position),
-                            items = listOf(
-                                stringResource(R.string.back_pos_top),
-                                stringResource(R.string.back_pos_center),
-                                stringResource(R.string.back_pos_bottom),
-                            ),
-                            selectedIndex = back.position.coerceIn(0, 2),
-                            onSelectedIndexChange = { data.setBack(back.copy(position = it)) },
+            }
+            // ── 位置与字号 ──────────────────────────────────
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                    OverlayDropdownPreference(
+                        title = stringResource(R.string.back_position),
+                        items = listOf(
+                            stringResource(R.string.back_pos_top),
+                            stringResource(R.string.back_pos_center),
+                            stringResource(R.string.back_pos_bottom),
+                        ),
+                        selectedIndex = back.position.coerceIn(0, 2),
+                        onSelectedIndexChange = { data.setBack(back.copy(position = it)) },
+                    )
+                    BackSlider(
+                        label = stringResource(R.string.back_text_size),
+                        value = back.textSize,
+                        range = 12f..40f,
+                        suffix = "sp",
+                        onChange = { data.setBack(back.copy(textSize = it)) },
+                    )
+                    SwitchPreference(
+                        title = stringResource(R.string.back_show_sub),
+                        summary = stringResource(R.string.back_show_sub_summary),
+                        checked = back.showSub,
+                        onCheckedChange = { data.setBack(back.copy(showSub = it)) },
+                    )
+                    ColorRow(
+                        title = stringResource(R.string.back_text_color),
+                        color = back.textColor,
+                        onClick = { showTextColor = true },
+                    )
+                }
+            }
+            // ── 背景底衬 ────────────────────────────────────
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                    SwitchPreference(
+                        title = stringResource(R.string.back_bg_enabled),
+                        summary = stringResource(R.string.back_bg_enabled_summary),
+                        checked = back.bgEnabled,
+                        onCheckedChange = { data.setBack(back.copy(bgEnabled = it)) },
+                    )
+                    if (back.bgEnabled) {
+                        ColorRow(
+                            title = stringResource(R.string.back_bg_color),
+                            color = back.bgColor,
+                            onClick = { showBgColor = true },
                         )
                         BackSlider(
-                            label = stringResource(R.string.back_text_size),
-                            value = back.textSize,
-                            range = 12f..40f,
-                            suffix = "sp",
-                            onChange = { data.setBack(back.copy(textSize = it)) },
+                            label = stringResource(R.string.back_bg_alpha),
+                            value = back.bgAlpha.toFloat(),
+                            range = 0f..100f,
+                            suffix = "%",
+                            onChange = { data.setBack(back.copy(bgAlpha = it.toInt())) },
                         )
-                        SwitchPreference(
-                            title = stringResource(R.string.back_show_sub),
-                            summary = stringResource(R.string.back_show_sub_summary),
-                            checked = back.showSub,
-                            onCheckedChange = { data.setBack(back.copy(showSub = it)) },
-                        )
-                    }
-                }
-                // ── 文字颜色 ────────────────────────────────────
-                item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                    ) {
-                        ColorRow(
-                            title = stringResource(R.string.back_text_color),
-                            color = back.textColor,
-                            onClick = { showTextColor = true },
+                        BackSlider(
+                            label = stringResource(R.string.back_bg_radius),
+                            value = back.bgRadius,
+                            range = 0f..48f,
+                            suffix = "dp",
+                            onChange = { data.setBack(back.copy(bgRadius = it)) },
                         )
                     }
-                }
-                // ── 背景底衬 ────────────────────────────────────
-                item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                    ) {
-                        SwitchPreference(
-                            title = stringResource(R.string.back_bg_enabled),
-                            summary = stringResource(R.string.back_bg_enabled_summary),
-                            checked = back.bgEnabled,
-                            onCheckedChange = { data.setBack(back.copy(bgEnabled = it)) },
-                        )
-                        if (back.bgEnabled) {
-                            ColorRow(
-                                title = stringResource(R.string.back_bg_color),
-                                color = back.bgColor,
-                                onClick = { showBgColor = true },
-                            )
-                            BackSlider(
-                                label = stringResource(R.string.back_bg_alpha),
-                                value = back.bgAlpha.toFloat(),
-                                range = 0f..100f,
-                                suffix = "%",
-                                onChange = { data.setBack(back.copy(bgAlpha = it.toInt())) },
-                            )
-                            BackSlider(
-                                label = stringResource(R.string.back_bg_radius),
-                                value = back.bgRadius,
-                                range = 0f..48f,
-                                suffix = "dp",
-                                onChange = { data.setBack(back.copy(bgRadius = it)) },
-                            )
-                        }
-                        SwitchPreference(
-                            title = stringResource(R.string.back_immersive),
-                            summary = stringResource(R.string.back_immersive_summary),
-                            checked = back.immersive,
-                            onCheckedChange = { data.setBack(back.copy(immersive = it)) },
-                        )
-                    }
+                    SwitchPreference(
+                        title = stringResource(R.string.back_immersive),
+                        summary = stringResource(R.string.back_immersive_summary),
+                        checked = back.immersive,
+                        onCheckedChange = { data.setBack(back.copy(immersive = it)) },
+                    )
                 }
             }
 
