@@ -343,7 +343,7 @@
     <string name="back_bg_alpha">背景不透明度</string>
     <string name="back_bg_radius">背景圆角</string>
     <string name="back_immersive">沉浸歌词</string>
-    <string name="back_immersive_summary">整屏铺底、只留歌词，盖住卡片与壁纸</string>
+    <string name="back_immersive_summary">整屏铺底，只留歌词</string>
     <string name="back_preview_line">这就是一番大事</string>
     <string name="back_preview_sub">翻译 / 下一句预览</string>
     <string name="back_fullscreen">解除内容区域限制</string>

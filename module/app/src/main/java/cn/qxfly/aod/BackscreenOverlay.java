@@ -62,8 +62,8 @@ final class BackscreenOverlay {
     private android.widget.TextView mSub;
     private int mType;
     private long mLastFailureAt;
-    /** 窗口当前是否按整屏宽度铺（用于判断要不要重建窗口）。 */
-    private boolean mFullScreen;
+    /** 窗口当前是否铺满整个背屏（用于判断要不要重建窗口）。 */
+    private boolean mWindowFull;
     /** 窗口是否按沉浸模式建（黑底不透明）。 */
     private boolean mImmersive;
     /** 背屏可见内容区左侧被摄像头占掉的宽度（px）。 */
@@ -83,9 +83,11 @@ final class BackscreenOverlay {
             AodLog.w("backscreen overlay lost its window, recreating");
             hide();
         }
-        boolean wantFull = cfg.fullScreen;
-        if (mRoot != null && (wantFull != mFullScreen || cfg.immersive != mImmersive)) {
-            // 内容区限制 / 沉浸开关刚变化：窗口格式与宽度必须重建。
+        // 沉浸时黑底必须铺满整个背屏；解除限制只决定歌词能不能越过内容区。
+        // 所以「窗口是否整屏」= 沉浸 || 解除限制。
+        boolean wantWindowFull = cfg.immersive || cfg.fullScreen;
+        if (mRoot != null && (wantWindowFull != mWindowFull || cfg.immersive != mImmersive)) {
+            // 黑底范围 / 窗口格式刚变化：必须重建。
             hide();
         }
         if (mRoot == null) {
@@ -105,7 +107,7 @@ final class BackscreenOverlay {
         mLyric = null;
         mSub = null;
         mType = 0;
-        mFullScreen = false;
+        mWindowFull = false;
         mImmersive = false;
         if (wm != null && root != null) {
             try {
@@ -164,8 +166,8 @@ final class BackscreenOverlay {
             // 保持整屏宽度。
         }
         mContentLeft = Math.max(0, mScreenWidth - contentWidth);
-        mFullScreen = cfg.fullScreen;
-        // 沉浸模式的黑底加在容器上（窗口 format 设成 OPAQUE，黑色会铺满整个窗口）。
+        // 沉浸：黑底铺满整个背屏（不论是否解除限制）；解除限制：窗口也要整屏。
+        mWindowFull = cfg.immersive || cfg.fullScreen;
         mImmersive = cfg.immersive;
 
         for (int type : TYPES) {
@@ -239,10 +241,11 @@ final class BackscreenOverlay {
         root.setBackgroundColor(black ? 0xFF000000 : 0x00000000);
 
         int pad = Math.round(Math.max(12f, cfg.textSizeSp * density * 0.6f));
-        // 文字排在可见内容区内，避免被摄像头挡住；未解除限制时窗口本来就只到内容区。
-        int leftPad = mContentLeft + pad;
-        lyric.setPadding(leftPad, pad, pad, withSub
-                ? Math.round(cfg.textSizeSp * density * 2.2f) : pad);
+        // 歌词的横向范围：未解除限制时留在内容区（两侧各让出 contentLeft），
+        // 解除限制后整屏可用。沉浸只影响黑底，不影响这个范围。
+        int sidePad = cfg.fullScreen ? pad : mContentLeft + pad;
+        int bottomPad = withSub ? Math.round(cfg.textSizeSp * density * 2.2f) : pad;
+        lyric.setPadding(sidePad, pad, sidePad, bottomPad);
 
         android.widget.TextView subView = mSub;
         if (subView != null) {
@@ -254,7 +257,7 @@ final class BackscreenOverlay {
                 subView.setTextColor((cfg.textColor & 0x00FFFFFF) | 0xCC000000);
                 subView.setTypeface(style.typeface);
                 subView.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-                subView.setPadding(leftPad, 0, pad, pad);
+                subView.setPadding(sidePad, 0, sidePad, pad);
             }
         }
         // 位置：按上/中/下调整主行重力。
@@ -288,8 +291,9 @@ final class BackscreenOverlay {
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
         lp.setTitle("qxfly-backscreen-lyric");
-        if (cfg.fullScreen) {
-            // 解除内容区限制：窗口向左伸出摄像头宽度，覆盖整个背屏。
+        if (cfg.immersive || cfg.fullScreen) {
+            // 窗口铺满整个背屏：沉浸时黑底才能盖到摄像头两侧；
+            // 解除限制时歌词才有整屏可用的宽度。
             lp.x = -mContentLeft;
             lp.width = mScreenWidth;
         }
