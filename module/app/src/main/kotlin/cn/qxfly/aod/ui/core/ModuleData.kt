@@ -173,6 +173,12 @@ class ModuleData(val settings: AppSettings) {
 
     /** Compose 侧调用：写背屏歌词设置到 Provider。 */
     fun setBack(config: BackData) {
+        // 只在真的变了才写。Miuix 的 Slider / Dropdown 在重新布局时也会回调
+        // onValueChange / onSelectedIndexChange，如果无脑写，就会把 provider 里
+        // 的值（例如刚切过去的模式）覆盖成界面里的旧快照，表现为「设置自己变回去」。
+        if (config == _back.value) {
+            return
+        }
         backSetter?.set(config)
     }
 

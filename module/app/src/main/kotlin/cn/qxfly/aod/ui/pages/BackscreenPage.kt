@@ -518,10 +518,12 @@ private fun BackPreview(back: BackData) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                // 未解除限制时歌词留在内容区（两侧留白更多）；解除后整屏可用。
+                // 未解除限制时歌词从摄像头安全区之后开始（左边让出一列），右边照常留白。
                 .padding(
-                    horizontal = if (back.fullScreen) 12.dp else 30.dp,
-                    vertical = 12.dp,
+                    start = if (back.fullScreen) 12.dp else 34.dp,
+                    end = 12.dp,
+                    top = 12.dp,
+                    bottom = 12.dp,
                 ),
             verticalArrangement = when (back.position) {
                 0 -> Arrangement.Top

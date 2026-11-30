@@ -154,18 +154,34 @@ final class BackscreenOverlay {
         }
         mScreenWidth = size.x;
         mScreenHeight = size.y;
-        // 可见内容区：应用窗口的可用宽度（摄像头占位之外的区域）。
-        int contentWidth = mScreenWidth;
+        // 摄像头那一列在系统里是 DisplayCutout（本机左 inset = 296px），
+        // 窗口默认会被它裁掉——这就是「黑底盖不到摄像头区域」的真正原因。
+        // 这里取到真实的安全区偏移，供歌词定位使用；窗口本身会显式穿过 cutout。
+        int cutLeft = 0;
         try {
-            android.graphics.Point app = new android.graphics.Point();
-            display.getSize(app);
-            if (app.x > 0 && app.x < mScreenWidth) {
-                contentWidth = app.x;
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                android.view.DisplayCutout cutout = display.getCutout();
+                if (cutout != null) {
+                    cutLeft = cutout.getSafeInsetLeft();
+                }
             }
         } catch (Throwable ignored) {
-            // 保持整屏宽度。
+            // 取不到就退回下面的宽度差推断。
         }
-        mContentLeft = Math.max(0, mScreenWidth - contentWidth);
+        if (cutLeft <= 0) {
+            int contentWidth = mScreenWidth;
+            try {
+                android.graphics.Point app = new android.graphics.Point();
+                display.getSize(app);
+                if (app.x > 0 && app.x < mScreenWidth) {
+                    contentWidth = app.x;
+                }
+            } catch (Throwable ignored) {
+                // 保持整屏宽度。
+            }
+            cutLeft = Math.max(0, mScreenWidth - contentWidth);
+        }
+        mContentLeft = Math.max(0, cutLeft);
         // 沉浸：黑底铺满整个背屏（不论是否解除限制）；解除限制：窗口也要整屏。
         mWindowFull = cfg.immersive || cfg.fullScreen;
         mImmersive = cfg.immersive;
@@ -181,7 +197,7 @@ final class BackscreenOverlay {
                 AodLog.i("backscreen overlay shown on display " + display.getDisplayId()
                         + " (" + display.getName() + ") type=" + type
                         + " full=" + cfg.fullScreen + " screen=" + mScreenWidth + "x"
-                        + mScreenHeight + " contentLeft=" + mContentLeft);
+                        + mScreenHeight + " cutoutLeft=" + mContentLeft);
                 return true;
             } catch (Throwable t) {
                 AodLog.w("backscreen overlay type=" + type + " failed: "
@@ -234,18 +250,20 @@ final class BackscreenOverlay {
         lyric.setShadowLayer(0f, 0f, 0f, 0x00000000);
 
         // 两个开关互相独立：
-        //  - 沉浸（cfg.immersive）：整块黑底。没解除限制时，黑底只铺在内容区里；
-        //  - 解除限制（cfg.fullScreen）：窗口本身铺满整个背屏，黑底与文字都能盖到摄像头两侧。
+        //  - 沉浸（cfg.immersive）：整块黑底，铺满整个窗口（窗口已穿透 cutout）；
+        //  - 解除限制（cfg.fullScreen）：歌词能不能越过摄像头那一列。
         // 没开沉浸时，窗口保持透明，只画圆角底衬。
         boolean black = cfg.immersive;
         root.setBackgroundColor(black ? 0xFF000000 : 0x00000000);
 
         int pad = Math.round(Math.max(12f, cfg.textSizeSp * density * 0.6f));
-        // 歌词的横向范围：未解除限制时留在内容区（两侧各让出 contentLeft），
-        // 解除限制后整屏可用。沉浸只影响黑底，不影响这个范围。
-        int sidePad = cfg.fullScreen ? pad : mContentLeft + pad;
+        // 窗口现在从 x=0 铺到整屏宽，可用的「内容区」是 [cutoutLeft, 屏宽]，
+        // 所以只在左边让出 cutout 那一列，右边正常留 pad。之前两侧都让，
+        // 等于把歌词又挤掉了一半宽度（表现为「全挤在一起」）。
+        int leftPad = (cfg.fullScreen ? 0 : mContentLeft) + pad;
+        int rightPad = pad;
         int bottomPad = withSub ? Math.round(cfg.textSizeSp * density * 2.2f) : pad;
-        lyric.setPadding(sidePad, pad, sidePad, bottomPad);
+        lyric.setPadding(leftPad, pad, rightPad, bottomPad);
 
         android.widget.TextView subView = mSub;
         if (subView != null) {
@@ -257,7 +275,7 @@ final class BackscreenOverlay {
                 subView.setTextColor((cfg.textColor & 0x00FFFFFF) | 0xCC000000);
                 subView.setTypeface(style.typeface);
                 subView.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-                subView.setPadding(sidePad, 0, sidePad, pad);
+                subView.setPadding(leftPad, 0, rightPad, pad);
             }
         }
         // 位置：按上/中/下调整主行重力。
@@ -291,11 +309,16 @@ final class BackscreenOverlay {
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
         lp.setTitle("qxfly-backscreen-lyric");
-        if (cfg.immersive || cfg.fullScreen) {
-            // 窗口铺满整个背屏：沉浸时黑底才能盖到摄像头两侧；
-            // 解除限制时歌词才有整屏可用的宽度。
-            lp.x = -mContentLeft;
-            lp.width = mScreenWidth;
+        // 背屏的摄像头列是一个 DisplayCutout（本机左 inset 296px）。不清掉 inset 的话，
+        // 窗口会被裁到内容区，黑底永远盖不到摄像头那一条——「解除内容区域限制」也就形同虚设。
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            try {
+                lp.setFitInsetsTypes(0);
+                lp.layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            } catch (Throwable t) {
+                AodLog.w("backscreen overlay: cutout flags failed: " + t);
+            }
         }
         if (cfg.immersive) {
             // 沉浸：黑底不透明。窗口本身多大就黑多大——没解除限制时黑底只在内容区，
