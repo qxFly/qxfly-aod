@@ -1,11 +1,13 @@
 # qxfly-aod
 
-息屏歌词 —— 适配 `com.miui.aod`（息屏与锁屏编辑）的 LSPosed 模块 + 配套 App。
+息屏歌词 —— 适配 `com.miui.aod`（息屏与锁屏编辑）的 LSPosed 模块。
 
-- **歌词来源**：SuperLyric（Binder，`super_lyric.v4`）与旧版广播，App 进程合并后经 ContentProvider 提供给 Hook
-- **框架**：LSPosed libxposed API **101 兼容**（用 102 编译，`targetApiVersion=101`）
-- **App 界面**：Kotlin + Jetpack Compose + MiuiX（不使用 Gradle 的自建工具链）
-- **歌词渲染**：自绘 `LyricTextView`，宽度可占满整屏，支持圆角背景、描边、自定义字体
+- **歌词来源**：SuperLyric，需自行安装SuperLyric模块。
+- **框架**：LSPosed API 101。
+- **App 界面**：Kotlin + Jetpack Compose + MiuiX。
+- **歌词渲染**：支持自定义歌词样式、字体、歌词背景、描边，自定义歌词布局位置。
+- **妙享背屏歌词**（小米 17 系列）：系统音乐卡自动弹出 / 自绘浮层两条路线，
+  与息屏共用同一套渲染。
 
 ## 构建
 
@@ -38,6 +40,6 @@ dist/            构建产物（已忽略）
 
 ## 运行要求
 
-- 已安装 LSPosed（libxposed API 101+），模块作用域包含 `com.android.systemui`
-- 歌词来源：安装并启用 SuperLyric（或其兼容播放器）
-- 仅适配 MIUI / HyperOS 的息屏显示（`com.miui.aod`）
+- 已安装 LSPosed（API 101+），模块作用域包含 `com.android.systemui`
+- 歌词来源：安装并启用 SuperLyric
+- 适配 HyperOS 的息屏显示（`com.miui.aod`）
